@@ -210,10 +210,12 @@ tests. No research, no build.
 - A determinism test: same seed and spawn order, run twice, identical
   state hash; also across a save/reload if state is serialized.
 - A scenario test per behavior you touched.
-- Run `cargo test` in both feature sets, `cargo clippy -D warnings`,
+- Run `cargo nextest run` in both feature sets, `cargo clippy -D warnings`,
   `cargo fmt --check`, `cargo doc --no-deps`.
 - Measure tick cost at 100/1,000/5,000 persons into `perf.md`, before
   and after. A change must not slow a scenario it did not target.
+
+Fast testing across the home cloud — the host matrix, mold, sccache and the measured numbers — is `agents/TESTING.md` in the codex_fs depot: `/mnt/codex_fs/agents/TESTING.md`, or `ssh three cat /mnt/codex_fs/agents/TESTING.md` from a host that does not mount it.
 
 ## 6. Look at it (a mandatory gate)
 A simulation you cannot see is a simulation you cannot judge. Build or

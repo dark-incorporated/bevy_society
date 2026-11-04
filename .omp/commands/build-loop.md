@@ -210,10 +210,12 @@ tests. No research, no build.
 - A determinism test: same seed and spawn order, run twice, identical
   state hash; also across a save/reload if state is serialized.
 - A scenario test per behavior you touched.
-- Run `cargo test` in both feature sets, `cargo clippy -D warnings`,
-  `cargo fmt --check`, `cargo doc --no-deps`.
+- Run `cargo nextest run` in both feature sets and `cargo test --doc` in both (doctests are not
+  nextest's), `cargo clippy -D warnings`, `cargo fmt --check`, `cargo doc --no-deps`.
 - Measure tick cost at 100/1,000/5,000 persons into `perf.md`, before
   and after. A change must not slow a scenario it did not target.
+
+Fast testing across the home cloud — the host matrix, mold, sccache and the measured numbers — is `agents/TESTING.md` in the codex_fs depot: `/mnt/codex_fs/agents/TESTING.md`, or `ssh three cat /mnt/codex_fs/agents/TESTING.md` from a host that does not mount it.
 
 ## 6. Look at it (a mandatory gate)
 A simulation you cannot see is a simulation you cannot judge. Build or
@@ -249,8 +251,11 @@ rounds, log the blocker and revert.
 
 ## 7. Ship, in this order
 Update docs, `docs/research/` and the changelog; make sure the README's
-"current state" matches reality. Commit, push, open a PR, merge to main,
-pull main. Then release (the "Release" block at the end of this section).
+"current state" matches reality. Commit and push to `main` through the local
+gate, then pull main. **A loop pass opens no PR and waits on no CI** (owner,
+2026-10-29; the other five loop repos do the same): the gate is local, and a
+green push is what ships. Then release (the "Release" block at the end of this
+section). A human contributor still opens a PR.
 
 **Release, every pass that changed the package** (owner, 2026-10-29: loops publish, and never wait on CI to do it). After the push, from that pushed commit, on a clean tree with the gate green: if a file `cargo package --list` ships changed since the last published version (`git diff --quiet v<last> HEAD -- <those files>` fails; with no tag `v<last>`, diff from the commit that set that version in `Cargo.toml`, found with `git log -S'version = "<last>"' -- Cargo.toml`), release:
 1. Decide the version with `cargo semver-checks check-release` (`cargo install cargo-semver-checks --locked` if missing). Pre-1.0: a breaking change bumps MINOR and resets PATCH, anything else bumps PATCH; never 1.0.0. Move `## [Unreleased]` in `CHANGELOG.md` to `## [<version>] - <date>`, bump `Cargo.toml` and `Cargo.lock`, and commit `release: v<version>`.

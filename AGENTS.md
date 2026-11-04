@@ -23,7 +23,8 @@ Pinned to **Bevy 0.20.0**. Read the vendored source (`~/.cargo/registry/src/inde
 ## Layout
 
 - `src/lib.rs` — crate docs and flat re-exports (no prelude).
-- `examples/assets/starter.society.ron` — the starter pack every host starts from.
+- `assets/starter.society.ron` — the starter pack every host starts from (`include_str!`ed at
+`src/defs.rs:767`; `examples/assets/` holds only `village.society.ron` and `village.dialogue.ron`).
 - `examples/assets/village.society.ron` — the village's additions to the starter pack.
 - `examples/common/recorder.rs` — the headless PNG recorder the capture example drives.
 - `tools/gif.py` — frames to a caption-burned GIF (Pillow only; this is the encoder). `tools/gif.sh` is the ffmpeg and ImageMagick variant and cannot run where those are absent.
@@ -70,7 +71,7 @@ Pinned to **Bevy 0.20.0**. Read the vendored source (`~/.cargo/registry/src/inde
 
 ## Build and test
 
-- `cargo test` and `cargo test --no-default-features`.
+- `cargo nextest run` and `cargo nextest run --no-default-features`; doctests are `cargo test --doc` (nextest does not run them), in both feature sets.
 - `cargo build` and `cargo build --no-default-features`: these take no dev-dependencies, so they compile exactly the bevy features a consumer gets; the full-umbrella dev-dependency would hide a hole in the trimmed feature list.
 - `cargo build --examples`.
 - `cargo clippy --all-targets --all-features -- -D warnings`.

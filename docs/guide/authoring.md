@@ -80,7 +80,8 @@ like `activity 'eat' consideration 2`.
 ## Activities
 
 An activity is an option a person can choose, scored by considerations. This one says "sleep at home
-between 22:00 and 06:00, more so when tired, and rest while there":
+between 22:00 and 06:00 by your own clock, more so when tired, and rest while there; nobody walks up to
+you meanwhile":
 
 ```ron
 (
@@ -88,8 +89,9 @@ between 22:00 and 06:00, more so when tired, and rest while there":
     target: Home,
     duration_hours: 8.0,
     rank: 1,
+    unavailable: true,
     considerations: [
-        (input: Hour, curve: Hours(22.0, 6.0)),
+        (input: BodyHour, curve: Hours(22.0, 6.0)),
         (input: Need("rest"), curve: Linear(-1.0, 1.0)),
     ],
     satisfies: [("rest", 0.15)],
@@ -106,9 +108,26 @@ between 22:00 and 06:00, more so when tired, and rest while there":
     `Place` is a wiring mistake and warns once per person and name.
 - `rank` groups options into tiers; the highest rank with any viable option wins. Within a tier,
   options below `Tuning::tier_cutoff` × the best score are dropped and one is drawn by weight.
+- `urgent` raises the rank **while one need is low**: `urgent: Some((need: "food", below: 0.25, rank: 1))` puts the
+  activity in rank 1 whenever the actor's `food` is under `0.25`, and leaves it at its own `rank` otherwise. It is
+  Maslow's prepotency in utility-AI form (*The Sims* buckets motives by urgency, so "a starving Sim will never even
+  consider watching TV unless they fail to find anything that can solve their hunger"): a hungry person's meal is in
+  a tier above the work, the company and the play it would otherwise be drawn against, and when the meal has no
+  candidate (no place tagged for it) the lower tiers decide as before. `below` is in `(0, 1]`, the urgent `rank`
+  must exceed the activity's own, and an unknown need is an error naming the activity. **Put in the bucket every
+  activity that solves the need, not only the one that satisfies it**: a household with a bare shelf solves its
+  hunger by baking, so `bake` carries the line too (`examples/assets/provisioning.society.ron`), and a prepotent
+  `eat` on a pack that prices an empty shelf instead of reading it empties the shelves and starves the village
+  (`docs/loop/runs/2026-10-30-29/research.md`).
 - `weight` (default 1.0) multiplies the whole score.
 - `satisfies` is a need delta **per game-hour arrived**, not per tick.
 - `interaction` runs a social exchange on arrival; it requires a `Person` target.
+- `unavailable` (default `false`) makes a person **who has arrived at the activity** impossible to approach: they are in
+  nobody's `near` list, so no one picks them as the target of a `Person` activity (and they are not a `Distance`
+  neighbour), and an activity still walking toward them ends, `completed: false`, when they arrive. Someone still
+  walking to bed is on their way, not asleep. It is the per-activity form of `Dormant`'s "out of perception, no
+  exchanges", and it is what `sleep` needs once people keep their own hours (below): without it an owl awake at 01:00
+  would compliment the neighbours who are asleep.
 - `barks` are thought lines, one per activity start with probability `SocietySettings::bark_chance`.
 - `duration_hours` must be above zero.
 - A place that is **full** is not unavailable — it costs `Tuning::crowding_penalty` (0.6) of the option's score, so a
@@ -116,8 +135,8 @@ between 22:00 and 06:00, more so when tired, and rest while there":
   **closed**: nobody ever goes. A full place used to produce no target at all, which was measured to remove a
   village's working day once it outgrew its seats (`docs/loop/runs/2026-10-25-10/eval.md`).
 
-A consideration's `input` is normalised to `[0, 1]` before its `curve` sees it: `Hour` is `h / 24`,
-mood axes and `Affinity`/`Respect` are `(x + 1) / 2`, `Distance` is `d / perception_radius`. `Trust`,
+A consideration's `input` is normalised to `[0, 1]` before its `curve` sees it: `Hour` and `BodyHour` are `h / 24`, `Week` is
+`(weekday + h / 24) / 7`, mood axes and `Affinity`/`Respect` are `(x + 1) / 2`, `Distance` is `d / perception_radius`. `Trust`,
 `Familiarity` and `SocialProof` are already in `[0, 1]`, and `Need`/`Signal` are read as they stand,
 so a signal the host writes outside `[0, 1]` is clamped after the curve. `Signal("x")` names a
 signal declared in `signals`; an undeclared name is a `DefsError::UnknownId` at load, not a score of
@@ -135,7 +154,8 @@ Curves turn that number into utility:
 | `Power(k)` | `x^k` |
 | `Logistic(k, x0)` | `1 / (1 + e^(−k(x − x0)))` |
 | `Step(at)` | `1` when `x ≥ at` |
-| `Hours(from, to)` | `1` inside the wrapping hour window; only with `input: Hour` |
+| `Hours(from, to)` | `1` inside the wrapping hour window; only with `input: Hour` or `input: BodyHour` |
+| `Days(from, to)` | `1` inside the wrapping week window, in days from the start of the week (`Days(5.0, 7.0)` is the last two); only with `input: Week` |
 
 `Affinity`, `Trust`, `Respect`, `Familiarity` and `SocialProof` are only valid on a `Person` target,
 and `Distance` is valid on `Place`, `Home` and `Person`. A definition that breaks that rule is
@@ -145,6 +165,47 @@ rejected with the offending consideration named.
 when a town should drift toward trouble: it is written by a witnessed deed's `|harm|` and by any host
 that writes a `Commotion { at, amount }` message, and a `Gradient(Commotion, true)` target walks a
 person up the slope toward it.
+
+### Two clocks: `Hour` and `BodyHour`
+
+`Hour` is the village's clock, the same for everyone: shop hours, the baker's dawn, the working day. `BodyHour` is the
+actor's own: the clock hour less their `Chronotype` (hours; positive is an owl, negative a lark; the default `0.0` makes
+it equal to `Hour`). Both are `h / 24` and both take the `Hours(from, to)` curve. Write what the body decides (when to
+sleep) on `BodyHour` and what the village decides (when the workshop opens) on `Hour`; the gap between the two is what
+chronobiology calls social jetlag (Wittmann et al. 2006, DOI `10.1080/07420520500545979`), and an owl who sleeps
+until 09:00 beside a workshop that opens at 08:00 is a story the pack's author can use or leave out.
+
+The crate never draws a chronotype; the host writes one the way it writes a `Personality`:
+`Chronotype::sample(&mut rng, Chronotype::POPULATION_SD_HOURS)` for a population like the measured ones (a normal of
+1.5 h, cut at three deviations), or `chronotype_hours: -2.0` on a `PersonDef` in a placement file. A save keeps it
+(`PersonSave::chronotype`; a file from before it restores as `0.0`). Without one a person keeps the village's clock,
+so `BodyHour` reads what `Hour` does. `docs/research/chronotype.md`.
+
+### A week: `Week` and `Days`
+
+`Input::Week` is how far through the week it is, `(weekday + hour / 24) / 7`, and `Days(from, to)` is a window over it, in days
+from the start of the week, the way `Hours` is over the day: `Days(0.0, 5.0)` is the first five days, `Days(5.0, 7.0)` the last
+two, `Days(6.0, 1.0)` wraps (the last day and the first), and `Days(4.75, 6.0)` opens at 18:00 on day 4 because the input
+carries the hour. Both ends must be in `0..=7`, and a `Days` curve on any input but `Week` is refused at load.
+
+```ron
+(id: "work", target: Place("work"), duration_hours: 4.0,
+ considerations: [
+     (input: Hour, curve: Hours(8.0, 17.0)),
+     (input: Week, curve: Days(0.0, 5.0)),   // shut on days 5 and 6
+ ],
+ satisfies: [], interaction: None, barks: [])
+```
+
+Day 0 is whatever the host calls the first day of its week, and `SocietySettings::start_weekday` (default `0`, values of 7 and
+over wrap) is the weekday of game-day 0; `ctx.weekday()` in a script reads the same calendar. A week is seven days
+(`model::DAYS_PER_WEEK`); a host with another calendar writes it as a script. Like `Hour`, `Week` is the village's clock: a
+`Chronotype` shifts `BodyHour` and never `Week`, because a rest day is a social fact. The starter pack has no week, so a society
+that never writes `Week` is the society the crate always had, bit for bit. `examples/assets/weekly.society.ron` is an opt-in
+overlay with a rest day: `work` shut on days 5 and 6 and a `laze` that takes its place. Shutting `work` alone is not enough: the
+hours it frees go to whatever else is open, which in the starter pack is company, and the village's rivalries grow
+(`docs/research/weekly-rhythm.md`). The settings are not saved: a host restoring a save passes the same `start_weekday` it
+started with.
 
 ## Interactions
 
@@ -178,7 +239,12 @@ Any other `{...}` is rejected at compile time rather than printed literally.
 ## Goods, stores and trade
 
 `goods: [(id: "bread")]` declares a **quantity**, not a currency. Every person carries a `Stock` with one level
-per good, in `[0, Tuning::stock_ceiling]`. An activity can `produces: [("bread", 3.0)]` and `consumes:
+per good, in `[0, Tuning::stock_ceiling]`. A person starts holding the good's `initial` (`goods: [(id: "bread",
+initial: 1.0)]`; `0.0` when omitted, held at the ceiling), the way a need starts at its `initial`: a society
+whose larders all begin empty has nothing to eat for its first game-day and is starving on its second, because
+nothing has yet been made to eat
+(the starter pack starts every person with one loaf, `docs/loop/runs/2026-10-30-27/`). A `Stock` the host
+spawned with the right length is left as it is. An activity can `produces: [("bread", 3.0)]` and `consumes:
 [("bread", 1.0)]`, applied once, when it **completes** (an interrupted one pays nothing, like `satisfies`). Each
 good has a price in `Prices`, read off **how full the village's stores are, per head**:
 `price = 2 · (1 − r)` below half full and `1.5 − r` above it, where `r` is
@@ -226,6 +292,49 @@ zero between equal stores, 0.5 for a loaf to someone with none, and zero unless 
 `Tuning::trade_reserve` (so a giver of a whole loaf is left with at least one) and the gap is at least `Tuning::trade_margin`. It needs a `Person` target. The
 neighbours' stores are copied for scoring only when some activity uses `Surplus`, so a pack without one pays
 nothing.
+
+### A household that provisions itself: `Stock(good)`
+
+`Stock(good)` is how much of a good the **actor itself** holds, in units, clamped to `[0, 1]` like every input, so
+a curve describes the first loaf and "a day's supply", not a bin of six. It needs no target and costs one read of
+the actor's own `Stock`. It is what lets a pack close the loop from "my shelf is bare" to "make some":
+
+```ron
+// make bread when hungry and holding none ...
+(id: "bake", target: Place("food"), duration_hours: 1.0, produces: [("bread", 4.0)],
+ considerations: [
+     (input: Hour, curve: Hours(6.0, 20.0)),
+     (input: Stock("bread"), curve: Linear(-1.0, 1.0)),        // 1.0 empty, 0.0 from one loaf up
+     (input: Need("food"), curve: Logistic(-10.0, 0.5)),       // only a hungry household bakes
+ ],
+ satisfies: [], interaction: None, barks: [])
+// ... and eat where there is something to eat
+(id: "eat", target: Place("food"), duration_hours: 0.75, consumes: [("bread", 0.25)],
+ considerations: [
+     (input: Need("food"), curve: Logistic(-10.0, 0.35)),
+     (input: Stock("bread"), curve: Linear(4.0, 0.05)),        // a quarter loaf, one meal, reads as 1.0
+ ],
+ satisfies: [("food", 1.2)], interaction: None, barks: [])
+```
+
+**Why a pack wants this.** A producer that works by the clock is an open loop: stable only if its output happens to
+equal what the village eats. The starter pack's `bake` is a one-hour dawn errand drawn against nine other options, and
+on the evidence village scaled to sixty people it makes almost no bread (3 bakes in ten game-days at the harness's
+64-second day, 0-5 a day at the 240-second one), the stores run down, and the town is hungry for good by about
+game-day 12 (`docs/loop/runs/2026-10-30-28/`). A household that tops
+up **its own** shelf is a balancing loop on a stock (Meadows, *Thinking in Systems*), so production is the sum of what
+the shelves ask for and scales with the population by construction. A person with an empty shelf that is not hungry
+is not made to bake at once, and a person at a table with nothing on it is priced, not forbidden: the floor of
+`0.05` keeps "nothing gates" true. `examples/assets/provisioning.society.ron` is this recipe as the two replacement
+activities; the starter pack keeps its clock-driven `bake` until the owner decides otherwise
+(`docs/loop/needs-decision/households-provision-themselves.md`).
+
+The overlay's `eat` and `bake` also carry `urgent: Some((need: "food", below: 0.25, rank: 1))` (see `urgent` under
+Activities): a hungry household eats, or bakes when the shelf is bare, before the work, company and play it would
+otherwise be drawn against. The floor on `food` falls from 15-20 % of person-ticks to under 3 % in the village and from
+36-37 % to 8-9 % in the town of sixty (`docs/loop/runs/2026-10-30-29/`). It needs both lines: with `urgent` on the
+starter's `eat` alone, which prices an empty shelf and leaves `bake` out of the bucket, a hungry household keeps choosing
+a meal that feeds nothing and the floor rises.
 
 ## Triggers
 

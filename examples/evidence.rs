@@ -5,14 +5,23 @@
 //! cargo run --example evidence -- --scenario village-evening --out docs/loop/runs/<run>/evidence
 //! ```
 //!
-//! Four artefacts per run:
+//! The artefacts of a run:
 //!
 //! - `narrative.txt` — one person's day in readable lines: when they chose what, whom they talked to,
 //!   what it did to their mood and needs. Read it as a stranger would.
 //! - `shares.txt` — one line per accepted `share`: when, who gave to whom, and both stores before and after that tick.
 //! - `series.csv` — one row per tick: the aggregates a plot needs (mean need levels, mood, opinion
 //!   variance, rumor reach, friendship and rivalry counts). `tools/plots.py` turns it into PNGs.
+//! - `activities.txt` — per game-day, how many times each activity was started, completed and interrupted, and the
+//!   clock hour each was chosen at: "nobody bakes" told apart from "nobody decides inside the baking window".
+//! - `floor.txt` — who is at the floor on `food` and what they are doing, and how long each spell of hunger lasts
+//!   from the tick `food` falls under the `eat` midpoint to the tick it is back over it.
 //! - `summary.json` — the end state, for a test or a log entry to assert against.
+//!
+//! `--provisioning` runs the scenario on `examples/assets/provisioning.society.ron`, whose `bake` and `eat` read the
+//! actor's own shelf (`Input::Stock`), so the same seed can be read with and without households that provision themselves.
+//! That overlay also carries an `urgent` rank on both (hunger takes precedence); `--no-urgent` removes it and
+//! `--urgent BELOW` sets the level, so the same seed can be read with and without it.
 //!
 //! The scenarios themselves are declared in `docs/loop/scenarios.yaml`; this file implements the ones
 //! it can build from the crate's own definitions and prints a clear error for the rest.
@@ -29,14 +38,20 @@ use bevy_society::{
     Knowledge, Mood, Needs, Opinions, Person, Place, PlaceTags, PlantRumor, RumorBook,
     SocietyClock, SocietyDefs, SocietyPlugins, SocietySettings, TieLabel, TieLabelChanged, Ties,
 };
-use bevy_society::{Memories, MemoryKind};
+use bevy_society::{Chronotype, Memories, MemoryKind};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 fn main() {
     let args = Args::parse();
-    let defs = match society_defs(&args.scenario) {
+    let defs = match society_defs(
+        &args.scenario,
+        args.provisioning,
+        args.urgent,
+        args.sleepers_available,
+        args.weekly.as_deref(),
+    ) {
         Ok(defs) => defs,
         Err(err) => {
             eprintln!("evidence: {err}");
@@ -55,6 +70,9 @@ fn main() {
     }
     if let Some(band) = args.label_hysteresis {
         settings.tuning.label_hysteresis = band;
+    }
+    if let Some(weekday) = args.start_weekday {
+        settings.start_weekday = weekday;
     }
     if let Some(band) = args.friend_band {
         settings.tuning.friend_band = band;
@@ -89,6 +107,9 @@ fn main() {
     if let Some(hours) = args.failed_place_memory {
         settings.tuning.failed_place_memory_hours = Some(hours);
     }
+    if let Some(memory) = args.rebuff_memory {
+        settings.tuning.rebuff_memory_hours = memory;
+    }
     if let Some(seed) = args.seed {
         settings.seed = seed;
     }
@@ -118,6 +139,9 @@ fn main() {
         eprintln!("evidence: unknown scenario '{}'", args.scenario);
         std::process::exit(1);
     };
+    if let Some(sd) = args.chronotype_sd {
+        give_body_clocks(&mut app, &world, sd);
+    }
 
     // `--days` overrides the scenario's own `ticks:` with `days · seconds_per_day / tick_secs`, so a
     // thirty-day run is one flag rather than an arithmetic exercise.
@@ -133,7 +157,11 @@ fn main() {
         Some(days) => (days * day_secs / tick_secs).round().max(1.0) as usize,
         None => ticks_for(&args.scenario, args.seconds_per_day),
     };
-    let tracked = world.villagers.first().copied();
+    let tracked = world
+        .villagers
+        .get(args.track.unwrap_or(0))
+        .copied()
+        .or_else(|| world.villagers.first().copied());
     let mut rows = Vec::new();
     let mut lines: Vec<String> = Vec::new();
     let mut planted: Option<bevy_society::RumorId> = None;
@@ -186,6 +214,13 @@ fn main() {
     // once per tick — 57 000 times in a 67 200-tick run, each printing a warning for every `settings:`
     // key the harness does not read.
     let plant_tick = plant_at(&args.scenario);
+    // **Who did what, when.** One count per game-day and activity, and a histogram of the hour each
+    // activity was chosen at, so "nobody bakes" can be told from "nobody decides inside the baking window".
+    let mut ledger = Ledger::default();
+    let mut floor_ledger = FloorLedger::new(app.world().resource::<SocietyDefs>());
+    let mut sleep_ledger = SleepLedger::default();
+    let mut reapproach_ledger = ReapproachLedger::default();
+    let mut week_ledger = WeekLedger::new(&app, &world);
     for tick in 0..ticks {
         // Each villager's first-good store **before** this update, so a share can be logged as
         // `before -> after` for both sides. After alone read as a bug: "Dena holds 0.0, Hilda holds 0.0" is
@@ -256,6 +291,16 @@ fn main() {
                     continue;
                 }
                 all_exchanges += 1;
+                let slept = app
+                    .world()
+                    .get::<Doing>(resolved.target)
+                    .is_some_and(|doing| {
+                        doing.label(app.world().resource::<SocietyDefs>()) == "sleep"
+                    });
+                sleep_ledger.exchange(&resolved.interaction, slept);
+                week_ledger.approach(&app, resolved);
+                reapproach_ledger
+                    .approach(app.world().resource::<SocietyClock>().now_days, resolved);
                 let counts = repeat_by_interaction
                     .entry(resolved.interaction.clone())
                     .or_default();
@@ -324,6 +369,35 @@ fn main() {
         // counters drain every `ActivityEnded` for everybody, which is what a steering change has to
         // be judged on.
         {
+            let now = app.world().resource::<SocietyClock>().now_days;
+            let hour = app.world().resource::<SocietyClock>().hour();
+            let started = app
+                .world()
+                .resource::<bevy::ecs::message::Messages<ActivityStarted>>();
+            for message in started.iter_current_update_messages() {
+                ledger.started(now, hour, &message.activity);
+                if message.activity == "sleep" {
+                    sleep_ledger.began[hour.floor() as usize % 24] += 1;
+                }
+            }
+            for message in &ended_now {
+                ledger.ended(now, &message.activity, message.completed);
+                if message.activity == "sleep" {
+                    let hour = app.world().resource::<SocietyClock>().hour();
+                    if message.completed {
+                        sleep_ledger.woke[hour.floor() as usize % 24] += 1;
+                    } else {
+                        sleep_ledger.interrupted += 1;
+                        // The state the person was in on the tick before the ending: still walking to bed, or in it.
+                        match sleep_ledger.state.get(&message.person) {
+                            Some(true) => sleep_ledger.interrupted_in_bed += 1,
+                            _ => sleep_ledger.interrupted_walking += 1,
+                        }
+                    }
+                }
+            }
+        }
+        {
             for message in &ended_now {
                 if message.completed {
                     completed_endings += 1;
@@ -348,6 +422,9 @@ fn main() {
                 }
             }
         }
+        floor_ledger.record(&app, &world, tick > 0);
+        week_ledger.record(&app, &world, tick > 0);
+        sleep_ledger.record(&app, &world, tick > 0);
         let mut row = snapshot_row(&app, tick as f64, &world, planted);
         row.shares = shares;
         // The first row is the pre-society state: `size_person_state` has not run, so `Needs` is empty
@@ -459,6 +536,12 @@ fn main() {
             eprintln!("evidence: cannot write grudge_sources.txt: {err}");
         }
     }
+    ledger.write(&out);
+    floor_ledger.write(&out);
+    sleep_ledger.write(&out);
+    reapproach_ledger.write(&out);
+    week_ledger.write(&out);
+    write_chronotypes(&app, &world, &out);
     series(&rows, &out);
     summary(
         app.world(),
@@ -488,6 +571,196 @@ fn main() {
     );
 }
 
+/// What each activity did, per game-day, and the hour of day it was chosen at.
+#[derive(Default)]
+struct Ledger {
+    /// `(game-day, activity) -> (started, completed, interrupted)`.
+    days: BTreeMap<(u32, String), (u32, u32, u32)>,
+    /// `(activity, hour of day) -> chosen`.
+    hours: BTreeMap<(String, u32), u32>,
+}
+
+impl Ledger {
+    fn started(&mut self, now: f64, hour: f32, activity: &str) {
+        self.days
+            .entry((now.floor() as u32 + 1, activity.to_owned()))
+            .or_default()
+            .0 += 1;
+        *self
+            .hours
+            .entry((activity.to_owned(), hour.floor() as u32 % 24))
+            .or_default() += 1;
+    }
+
+    fn ended(&mut self, now: f64, activity: &str, completed: bool) {
+        let entry = self
+            .days
+            .entry((now.floor() as u32 + 1, activity.to_owned()))
+            .or_default();
+        if completed {
+            entry.1 += 1;
+        } else {
+            entry.2 += 1;
+        }
+    }
+
+    /// `activities.txt`: a table per activity of `day  started completed interrupted`, then the hour
+    /// histogram of when each was chosen.
+    fn write(&self, out: &Path) {
+        let mut names: Vec<&str> = self.days.keys().map(|(_, name)| name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        let mut text = String::new();
+        for name in &names {
+            let _ = writeln!(text, "{name}: day started completed interrupted");
+            for ((day, activity), (started, completed, interrupted)) in &self.days {
+                if activity == name {
+                    let _ = writeln!(
+                        text,
+                        "  {day:>3} {started:>6} {completed:>6} {interrupted:>6}"
+                    );
+                }
+            }
+        }
+        let _ = writeln!(
+            text,
+            "\nhour of day each activity was chosen at (all days):"
+        );
+        for name in &names {
+            let mut row = format!("{name:>10}:");
+            for hour in 0..24u32 {
+                let _ = write!(
+                    row,
+                    " {:>5}",
+                    self.hours
+                        .get(&(name.to_string(), hour))
+                        .copied()
+                        .unwrap_or(0)
+                );
+            }
+            let _ = writeln!(text, "{row}");
+        }
+        if let Err(err) = std::fs::write(out.join("activities.txt"), text) {
+            eprintln!("evidence: cannot write activities.txt: {err}");
+        }
+    }
+}
+
+/// **Who is at the floor on `food`, and what are they doing.** A share of person-ticks under [`FLOOR`] says how much of
+/// the day goes hungry; this says whose fault it is (asleep, walking, busy with something else, or at the table) and
+/// whether the household had a meal in hand. A spell is one stretch with `food` under [`HUNGRY`], the `eat` curve's
+/// midpoint: the hours it lasts are what a hunger that takes precedence would shorten.
+struct FloorLedger {
+    /// The `food` slot of `Needs`, `None` in a pack without one.
+    food: Option<usize>,
+    /// The first good's holding a person needs to count as holding a meal (`eat` consumes a quarter loaf).
+    meal: f32,
+    /// `(what the person is doing, holds a meal) -> person-ticks at the floor`, from game-day 2 on.
+    doing: BTreeMap<(String, bool), u64>,
+    /// Person-ticks counted (every villager, every tick, from game-day 2 on) and how many were at the floor.
+    ticks: (u64, u64),
+    /// When each villager's current spell began, in game-days.
+    since: BTreeMap<Entity, f64>,
+    /// Finished spells, in game-hours.
+    spells: Vec<f32>,
+}
+
+/// `food` under this starts a spell of hunger: `eat`'s `Logistic(-10, 0.35)` is half way to its ceiling here.
+const HUNGRY: f32 = 0.35;
+
+impl FloorLedger {
+    fn new(defs: &SocietyDefs) -> Self {
+        Self {
+            food: defs.need_id("food").map(|id| usize::from(id.0)),
+            meal: 0.25,
+            doing: BTreeMap::new(),
+            ticks: (0, 0),
+            since: BTreeMap::new(),
+            spells: Vec::new(),
+        }
+    }
+
+    fn record(&mut self, app: &App, world: &World, live: bool) {
+        let (Some(slot), true) = (self.food, live) else {
+            return;
+        };
+        let ecs = app.world();
+        let now = ecs.resource::<SocietyClock>().now_days;
+        let defs = ecs.resource::<SocietyDefs>();
+        for &entity in &world.villagers {
+            let Some(level) = ecs
+                .get::<Needs>(entity)
+                .and_then(|needs| needs.0.get(slot).copied())
+            else {
+                continue;
+            };
+            if level < HUNGRY {
+                self.since.entry(entity).or_insert(now);
+            } else if let Some(began) = self.since.remove(&entity) {
+                self.spells.push(((now - began) * 24.0) as f32);
+            }
+            if now < 2.0 {
+                continue;
+            }
+            self.ticks.0 += 1;
+            if level >= FLOOR {
+                continue;
+            }
+            self.ticks.1 += 1;
+            let label = ecs
+                .get::<Doing>(entity)
+                .map_or_else(|| "nothing".to_owned(), |doing| doing.label(defs));
+            let holds = ecs
+                .get::<bevy_society::Stock>(entity)
+                .is_some_and(|stock| stock.get(GoodId(0)) >= self.meal);
+            *self.doing.entry((label, holds)).or_default() += 1;
+        }
+    }
+
+    fn write(&self, out: &Path) {
+        let (total, floor) = self.ticks;
+        let mut text = format!(
+            "person-ticks from game-day 2: {total}\nat the floor on food (< {FLOOR}): {floor} ({:.1}%)\n\n",
+            100.0 * floor as f64 / total.max(1) as f64
+        );
+        let _ = writeln!(
+            text,
+            "what the person at the floor was doing, and whether the household held a meal ({} of the first good):",
+            self.meal
+        );
+        let mut rows: Vec<(&(String, bool), &u64)> = self.doing.iter().collect();
+        rows.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        for ((label, holds), n) in rows {
+            let _ = writeln!(
+                text,
+                "{n:>9}  {:>5.1}%  {label}  [{}]",
+                100.0 * *n as f64 / floor.max(1) as f64,
+                if *holds { "holds a meal" } else { "no meal" }
+            );
+        }
+        let mut spells = self.spells.clone();
+        spells.sort_by(f32::total_cmp);
+        let at = |q: f32| {
+            spells
+                .get(((spells.len() as f32 - 1.0) * q).round().max(0.0) as usize)
+                .copied()
+                .unwrap_or(0.0)
+        };
+        let mean = spells.iter().sum::<f32>() / spells.len().max(1) as f32;
+        let _ = writeln!(
+            text,
+            "\nspells of hunger (food under {HUNGRY} until back over it), game-hours: {} finished, mean {mean:.2}, median {:.2}, p90 {:.2}, max {:.2}",
+            spells.len(),
+            at(0.5),
+            at(0.9),
+            at(1.0)
+        );
+        if let Err(err) = std::fs::write(out.join("floor.txt"), text) {
+            eprintln!("evidence: cannot write floor.txt: {err}");
+        }
+    }
+}
+
 // -------------------------------------------------------------------------------------------------
 // Scenarios
 // -------------------------------------------------------------------------------------------------
@@ -501,10 +774,16 @@ struct World {
     origin: Option<Entity>,
 }
 
+/// A need below this level is "at the floor": nothing is left of it.
+const FLOOR: f32 = 0.05;
+
 /// One row of the time series.
 struct Row {
     tick: f64,
     needs: Vec<f32>,
+    /// How many villagers have need *k* below [`FLOOR`], per need: the count of people the need has left at the
+    /// bottom. The mean hides a village in which some people are starving and the rest are fine.
+    floor: Vec<u32>,
     pleasure: f32,
     arousal: f32,
     dominance: f32,
@@ -524,14 +803,93 @@ struct Row {
     shares: usize,
 }
 
-/// The starter pack, plus whatever the village scenario adds.
-fn society_defs(scenario: &str) -> Result<SocietyDefs, String> {
+/// The starter pack, plus whatever the village scenario adds, and (`provisioning`) the overlay whose `bake` and
+/// `eat` answer to the actor's own shelf.
+fn society_defs(
+    scenario: &str,
+    provisioning: bool,
+    urgent: Option<Option<f32>>,
+    sleepers_available: bool,
+    weekly: Option<&str>,
+) -> Result<SocietyDefs, String> {
     let mut file = bevy_society::DefsFile::starter().map_err(|e| e.to_string())?;
+    if provisioning {
+        let overlay =
+            bevy_society::DefsFile::from_ron(include_str!("assets/provisioning.society.ron"))
+                .map_err(|e| e.to_string())?;
+        for activity in overlay.activities {
+            let slot = file.activities.iter_mut().find(|a| a.id == activity.id);
+            match slot {
+                Some(slot) => *slot = activity,
+                None => return Err(format!("the starter pack has no '{}'", activity.id)),
+            }
+        }
+    }
     if scenario.starts_with("village") {
         let additions =
             bevy_society::DefsFile::from_ron(include_str!("assets/village.society.ron"))
                 .map_err(|e| e.to_string())?;
         file.merge(additions).map_err(|e| e.to_string())?;
+    }
+    // `--weekly` puts the week overlay on: its `work` replaces the starter's (shut on the rest days) and `laze` is added.
+    // The village pack's `craft` is the other workday activity, so the rest-day gate `work` carries is copied to every
+    // activity that is a profession's task, which is what the overlay's header asks a host to do.
+    if let Some(text) = weekly {
+        let overlay = bevy_society::DefsFile::from_ron(text).map_err(|e| e.to_string())?;
+        let gate = overlay
+            .activities
+            .iter()
+            .find(|a| a.id == "work")
+            .and_then(|a| {
+                a.considerations
+                    .iter()
+                    .find(|c| matches!(c.input, bevy_society::Input::Week))
+                    .cloned()
+            })
+            .ok_or("the weekly overlay's `work` has no Week consideration")?;
+        for activity in overlay.activities {
+            match file.activities.iter_mut().find(|a| a.id == activity.id) {
+                Some(slot) => *slot = activity,
+                None => file.activities.push(activity),
+            }
+        }
+        for activity in &mut file.activities {
+            let gated = activity
+                .considerations
+                .iter()
+                .any(|c| matches!(c.input, bevy_society::Input::Week));
+            if activity.profession.is_some() && !gated {
+                activity.considerations.push(gate.clone());
+            }
+        }
+    }
+    // `--urgent BELOW` puts `eat` (and, on the provisioning overlay, `bake`) in the rank-1 bucket while `food` is
+    // under BELOW; `--no-urgent` takes every activity out of it, so the overlay can be read with and without.
+    match urgent {
+        Some(Some(below)) => {
+            for activity in &mut file.activities {
+                if activity.id == "eat" || (provisioning && activity.id == "bake") {
+                    activity.urgent = Some(bevy_society::UrgentDef {
+                        need: "food".to_owned(),
+                        below,
+                        rank: 1,
+                    });
+                }
+            }
+        }
+        Some(None) => {
+            for activity in &mut file.activities {
+                activity.urgent = None;
+            }
+        }
+        None => {}
+    }
+    // `--sleepers-available` puts every `unavailable` activity back on the list of things a person can be approached
+    // during, so a run can be read with and without the rule that nobody greets a sleeper.
+    if sleepers_available {
+        for activity in &mut file.activities {
+            activity.unavailable = false;
+        }
     }
     SocietyDefs::compile(file).map_err(|e| e.to_string())
 }
@@ -1014,6 +1372,7 @@ fn snapshot_row(
     let world_ref = app.world();
     let living = world.villagers.len().max(1) as f32;
     let (mut needs_sum, mut need_count) = (vec![0.0_f32; 4], 0usize);
+    let mut floor = vec![0_u32; 4];
     let (mut p, mut a, mut d) = (0.0_f32, 0.0_f32, 0.0_f32);
     let mut opinions = Vec::new();
     let (mut friends, mut rivals) = (0u32, 0u32);
@@ -1031,6 +1390,11 @@ fn snapshot_row(
             for (slot, level) in needs.0.iter().enumerate() {
                 if let Some(sum) = needs_sum.get_mut(slot) {
                     *sum += level;
+                }
+                if *level < FLOOR
+                    && let Some(count) = floor.get_mut(slot)
+                {
+                    *count += 1;
                 }
             }
             // Only count people whose needs have been sized. Before `size_person_state` runs, the
@@ -1090,6 +1454,7 @@ fn snapshot_row(
         } else {
             needs_sum.iter().map(|s| s / need_count as f32).collect()
         },
+        floor,
         pleasure: p / n,
         arousal: a / n,
         dominance: d / n,
@@ -1293,11 +1658,14 @@ fn clock_label(clock: &SocietyClock) -> String {
 /// Writes `series.csv`, one row per tick.
 fn series(rows: &[Row], out: &Path) {
     let mut csv = String::from(
-        "tick,need0,need1,need2,need3,pleasure,arousal,dominance,opinion_variance,rumor_reach,friends,rivals,bread_min,bread_mean,bread_max,bread_sd,price,shares,doing\n",
+        "tick,need0,need1,need2,need3,floor0,floor1,floor2,floor3,pleasure,arousal,dominance,opinion_variance,rumor_reach,friends,rivals,bread_min,bread_mean,bread_max,bread_sd,price,shares,doing\n",
     );
     for row in rows {
         let needs: Vec<String> = (0..4)
             .map(|i| format!("{:.4}", row.needs.get(i).copied().unwrap_or(0.0)))
+            .collect();
+        let floor: Vec<String> = (0..4)
+            .map(|i| row.floor.get(i).copied().unwrap_or(0).to_string())
             .collect();
         let doing: Vec<String> = row
             .doing
@@ -1306,9 +1674,10 @@ fn series(rows: &[Row], out: &Path) {
             .collect();
         let _ = writeln!(
             csv,
-            "{},{},{:.4},{:.4},{:.4},{:.5},{},{},{},{:.3},{:.3},{:.3},{:.3},{:.3},{},\"{}\"",
+            "{},{},{},{:.4},{:.4},{:.4},{:.5},{},{},{},{:.3},{:.3},{:.3},{:.3},{:.3},{},\"{}\"",
             row.tick,
             needs.join(","),
+            floor.join(","),
             row.pleasure,
             row.arousal,
             row.dominance,
@@ -1500,9 +1869,31 @@ struct Args {
     retaliation_refractory: Option<f32>,
     /// Overrides `Tuning::forgiveness`.
     forgiveness: Option<f32>,
+    /// `--rebuff-memory H` / `--no-rebuff`: override `Tuning::rebuff_memory_hours` (in game hours; `None` is off).
+    rebuff_memory: Option<Option<f32>>,
     /// Runs for this many game-days instead of the scenario's `ticks:`, so a long run is one flag rather
     /// than an arithmetic exercise. The friendship bound needs thirty days.
     days: Option<f32>,
+    /// Replaces the starter pack's `bake` and `eat` with `assets/provisioning.society.ron`'s, which read the
+    /// actor's own shelf (`Input::Stock`), so the same scenario can be read with households that provision themselves.
+    provisioning: bool,
+    /// `--urgent BELOW` / `--no-urgent`: override the pack's `urgent` rank (see `UrgentDef`); `None` leaves it.
+    urgent: Option<Option<f32>>,
+    /// `--chronotype-sd H`: gives every villager a `Chronotype` drawn from a normal of standard deviation `H` hours
+    /// (`Chronotype::sample`), from a stream of its own so every other draw of the run is the one it had without
+    /// the flag. `None` (the default) leaves everybody on the village's clock.
+    chronotype_sd: Option<f32>,
+    /// `--sleepers-available`: clears `ActivityDef::unavailable` on every activity (a sleeper can be approached again).
+    sleepers_available: bool,
+    /// `--track N`: the narrative follows the N-th villager in spawn order (0, the first, by default), so a lark's day
+    /// and an owl's can be read from one run.
+    track: Option<usize>,
+    /// `--weekly`: runs the scenario on `examples/assets/weekly.society.ron` (work shut on the rest days, a rest-day
+    /// `laze`), so the same seed can be read with and without a week. `--weekly-file PATH` reads another overlay instead
+    /// (a draft being tuned reads from disk without a rebuild).
+    weekly: Option<String>,
+    /// `--start-weekday N`: the weekday of game-day 0 (`SocietySettings::start_weekday`).
+    start_weekday: Option<u8>,
 }
 
 impl Args {
@@ -1518,6 +1909,7 @@ impl Args {
             friend_capacity: None,
             retaliation_refractory: None,
             forgiveness: None,
+            rebuff_memory: None,
             positivity_offset: None,
             friend_affinity: None,
             label_hysteresis: None,
@@ -1528,6 +1920,13 @@ impl Args {
             negativity_ratio: None,
             rejection_penalty: None,
             days: None,
+            provisioning: false,
+            urgent: None,
+            chronotype_sd: None,
+            sleepers_available: false,
+            track: None,
+            weekly: None,
+            start_weekday: None,
         };
         let mut argv = std::env::args().skip(1);
         while let Some(flag) = argv.next() {
@@ -1535,6 +1934,23 @@ impl Args {
                 "--scenario" => args.scenario = argv.next().unwrap_or_default(),
                 "--out" => args.out = argv.next().unwrap_or_default(),
                 "--seed" => args.seed = argv.next().and_then(|v| v.parse().ok()),
+                "--chronotype-sd" => args.chronotype_sd = argv.next().and_then(|v| v.parse().ok()),
+                "--sleepers-available" => args.sleepers_available = true,
+                "--track" => args.track = argv.next().and_then(|v| v.parse().ok()),
+                "--weekly" => {
+                    args.weekly = Some(include_str!("assets/weekly.society.ron").to_owned())
+                }
+                "--weekly-file" => {
+                    let path = argv.next().unwrap_or_default();
+                    match std::fs::read_to_string(&path) {
+                        Ok(text) => args.weekly = Some(text),
+                        Err(err) => {
+                            eprintln!("evidence: cannot read {path}: {err}");
+                            std::process::exit(1);
+                        }
+                    }
+                }
+                "--start-weekday" => args.start_weekday = argv.next().and_then(|v| v.parse().ok()),
                 "--people" => args.people = argv.next().and_then(|v| v.parse().ok()),
                 "--seconds-per-day" => {
                     args.seconds_per_day = argv.next().and_then(|v| v.parse().ok())
@@ -1564,6 +1980,9 @@ impl Args {
                     args.friend_affinity = argv.next().and_then(|v| v.parse().ok())
                 }
                 "--days" => args.days = argv.next().and_then(|v| v.parse().ok()),
+                "--provisioning" => args.provisioning = true,
+                "--urgent" => args.urgent = argv.next().and_then(|v| v.parse().ok()).map(Some),
+                "--no-urgent" => args.urgent = Some(None),
                 "--stall-timeout" => args.stall_timeout = argv.next().and_then(|v| v.parse().ok()),
                 "--retaliation-refractory" => {
                     args.retaliation_refractory = argv.next().and_then(|v| v.parse().ok())
@@ -1572,6 +1991,10 @@ impl Args {
                 "--failed-place-memory" => {
                     args.failed_place_memory = argv.next().and_then(|v| v.parse().ok())
                 }
+                "--rebuff-memory" => {
+                    args.rebuff_memory = argv.next().and_then(|v| v.parse().ok()).map(Some)
+                }
+                "--no-rebuff" => args.rebuff_memory = Some(None),
                 other => {
                     eprintln!("evidence: unknown argument {other}");
                     std::process::exit(1);
@@ -1579,5 +2002,450 @@ impl Args {
             }
         }
         args
+    }
+}
+
+/// Gives every villager a body clock from a stream of its own (`seed ^ salt`), so personalities, ties and every
+/// other draw of the run are the ones it has without `--chronotype-sd`.
+fn give_body_clocks(app: &mut App, world: &World, sd: f32) {
+    let seed = app.world().resource::<SocietySettings>().seed;
+    let mut rng = bevy_grimoire_rng::seeded(seed ^ 0xC1C0_C10C);
+    for &entity in &world.villagers {
+        let chronotype = Chronotype::sample(&mut rng, sd);
+        app.world_mut().entity_mut(entity).insert(chronotype);
+    }
+}
+
+/// `chronotypes.txt`: each villager's offset, in hours, in spawn order.
+fn write_chronotypes(app: &App, world: &World, out: &Path) {
+    let mut text = String::from("name offset_hours\n");
+    for &entity in &world.villagers {
+        let name = app
+            .world()
+            .get::<Name>(entity)
+            .map_or("someone", |name| name.as_str());
+        let offset = app.world().get::<Chronotype>(entity).map_or(0.0, |c| c.0);
+        let _ = writeln!(text, "{name} {offset:+.2}");
+    }
+    if let Err(err) = std::fs::write(out.join("chronotypes.txt"), text) {
+        eprintln!("evidence: cannot write chronotypes.txt: {err}");
+    }
+}
+
+/// **When the village sleeps.** Every villager every tick from game-day 1 on: how many were asleep, by clock hour
+/// of the day; the clock hour each sleep began and ended at; how many ended interrupted; and how many exchanges
+/// were aimed at somebody who was asleep when it resolved.
+#[derive(Default)]
+struct SleepLedger {
+    /// Villager-ticks asleep (arrived, doing `sleep`) and villager-ticks counted, by clock hour.
+    asleep: [u64; 24],
+    counted: [u64; 24],
+    /// Sleeps started and completed, by the clock hour of the event.
+    began: [u32; 24],
+    woke: [u32; 24],
+    interrupted: u32,
+    /// Of the interrupted sleeps, how many ended while the person was still walking to bed and how many in bed.
+    interrupted_walking: u32,
+    interrupted_in_bed: u32,
+    /// Each villager now doing `sleep`: `true` once arrived, `false` while walking to bed.
+    state: BTreeMap<Entity, bool>,
+    /// Exchanges whose target was asleep when the exchange resolved, and all exchanges.
+    slept_on: u64,
+    exchanges: u64,
+    /// The same, per interaction: `(aimed at a sleeper, all)`.
+    by_interaction: BTreeMap<String, (u64, u64)>,
+}
+
+impl SleepLedger {
+    fn record(&mut self, app: &App, world: &World, live: bool) {
+        if !live {
+            return;
+        }
+        let ecs = app.world();
+        let hour = ecs.resource::<SocietyClock>().hour().floor() as usize % 24;
+        let defs = ecs.resource::<SocietyDefs>();
+        for &entity in &world.villagers {
+            self.counted[hour] += 1;
+            let sleeping = ecs
+                .get::<Doing>(entity)
+                .filter(|doing| defs.activity_name(doing.activity) == "sleep");
+            match sleeping {
+                Some(doing) => {
+                    self.state.insert(entity, !doing.is_travelling());
+                }
+                None => {
+                    self.state.remove(&entity);
+                }
+            }
+            if sleeping.is_some_and(|doing| !doing.is_travelling()) {
+                self.asleep[hour] += 1;
+            }
+        }
+    }
+
+    /// One resolved exchange, and whether its target was asleep.
+    fn exchange(&mut self, interaction: &str, slept: bool) {
+        self.exchanges += 1;
+        let entry = self
+            .by_interaction
+            .entry(interaction.to_owned())
+            .or_default();
+        entry.1 += 1;
+        if slept {
+            self.slept_on += 1;
+            entry.0 += 1;
+        }
+    }
+
+    /// `sleep.txt`: a table of `hour asleep% began woke`, then the totals.
+    fn write(&self, out: &Path) {
+        let mut text = String::from("hour asleep_pct began woke\n");
+        for hour in 0..24 {
+            let share = 100.0 * self.asleep[hour] as f64 / self.counted[hour].max(1) as f64;
+            let _ = writeln!(
+                text,
+                "{hour:02} {share:6.1} {:5} {:5}",
+                self.began[hour], self.woke[hour]
+            );
+        }
+        let began: u32 = self.began.iter().sum();
+        let woke: u32 = self.woke.iter().sum();
+        let _ = writeln!(
+            text,
+            "\nsleeps started {began}, completed {woke}, interrupted {} ({:.1}% of those that ended)",
+            self.interrupted,
+            100.0 * f64::from(self.interrupted) / f64::from((woke + self.interrupted).max(1))
+        );
+        let _ = writeln!(
+            text,
+            "interrupted sleeps that were still walking to bed: {}, in bed: {}",
+            self.interrupted_walking, self.interrupted_in_bed
+        );
+        let _ = writeln!(
+            text,
+            "exchanges aimed at somebody asleep: {} of {} ({:.2}%)",
+            self.slept_on,
+            self.exchanges,
+            100.0 * self.slept_on as f64 / self.exchanges.max(1) as f64
+        );
+        for (name, (slept, all)) in &self.by_interaction {
+            let _ = writeln!(text, "  {name}: {slept} of {all}");
+        }
+        // The widest hour: how much of the village sleeps at the peak and at the trough, and how many hours are
+        // neither (a step has none; a spread has several).
+        let shares: Vec<f64> = (0..24)
+            .map(|hour| 100.0 * self.asleep[hour] as f64 / self.counted[hour].max(1) as f64)
+            .collect();
+        let mixed = shares.iter().filter(|s| **s > 10.0 && **s < 90.0).count();
+        let _ = writeln!(
+            text,
+            "asleep share at the peak {:.1}%, at the trough {:.1}%; clock hours with between 10% and 90% asleep: {mixed}",
+            shares.iter().copied().fold(0.0, f64::max),
+            shares.iter().copied().fold(100.0, f64::min)
+        );
+        if let Err(err) = std::fs::write(out.join("sleep.txt"), text) {
+            eprintln!("evidence: cannot write sleep.txt: {err}");
+        }
+    }
+}
+
+/// **How soon a person goes back to someone they have just approached**, by what happened the last time: the
+/// hours between one approach and the next by the same person to the same target (any interaction), and
+/// whether it was the same interaction. `reapproach.txt` reads it as a share of all the approaches that had
+/// that outcome, so "refused, and tried again within the hour" is a number rather than an impression from a
+/// narrative.
+#[derive(Default)]
+struct ReapproachLedger {
+    /// `(actor, target) -> (game-day, accepted, interaction)` of the latest approach.
+    last: BTreeMap<(Entity, Entity), (f64, bool, String)>,
+    /// Approaches by outcome: `[refused, accepted]`.
+    approaches: [u64; 2],
+    /// For each approach that was followed by another to the same target: `(gap in hours, same interaction,
+    /// the follow-up was an `insult`)`, by the outcome of the earlier one, `[refused, accepted]`.
+    gaps: [Vec<(f32, bool, bool)>; 2],
+    /// `(actor, game-day) -> (approaches, who they were to)`: how many different people a person approaches in
+    /// a day, against how many times.
+    per_day: BTreeMap<(Entity, u32), (u32, std::collections::BTreeSet<Entity>)>,
+}
+
+impl ReapproachLedger {
+    /// The window edges, in hours, that `write` reports.
+    const WINDOWS: [f32; 5] = [1.0, 3.0, 6.0, 12.0, 24.0];
+
+    fn approach(&mut self, now_days: f64, resolved: &InteractionResolved) {
+        let day = now_days.floor() as u32;
+        let entry = self.per_day.entry((resolved.actor, day)).or_default();
+        entry.0 += 1;
+        entry.1.insert(resolved.target);
+        let key = (resolved.actor, resolved.target);
+        if let Some((then, accepted, interaction)) = self.last.get(&key) {
+            let gap = ((now_days - then) * 24.0) as f32;
+            let same = *interaction == resolved.interaction;
+            self.gaps[usize::from(*accepted)].push((gap, same, resolved.interaction == "insult"));
+        }
+        self.approaches[usize::from(resolved.accepted)] += 1;
+        self.last.insert(
+            key,
+            (now_days, resolved.accepted, resolved.interaction.clone()),
+        );
+    }
+
+    /// `reapproach.txt`: for each earlier outcome, the share of approaches followed by another to the same person
+    /// within each window, in any interaction and in the same one.
+    fn write(&self, out: &Path) {
+        let mut text = String::from(
+            "share of approaches followed by another approach to the same person within the window\n",
+        );
+        let days = self.per_day.len().max(1) as f64;
+        let (approaches, distinct) = self
+            .per_day
+            .values()
+            .fold((0u64, 0u64), |(a, d), (n, set)| {
+                (a + u64::from(*n), d + set.len() as u64)
+            });
+        let _ = writeln!(
+            text,
+            "\nperson-days with an approach: {}, approaches per person-day {:.2}, different people per person-day {:.2} ({:.1}% of approaches go to someone already approached that day)",
+            self.per_day.len(),
+            approaches as f64 / days,
+            distinct as f64 / days,
+            100.0 * (approaches - distinct) as f64 / approaches.max(1) as f64
+        );
+        for (outcome, label) in [(0usize, "refused"), (1usize, "accepted")] {
+            let all = self.approaches[outcome].max(1) as f64;
+            let _ = writeln!(
+                text,
+                "\nafter a {label} approach ({} of them)\n  window_h   any  not_an_insult  same_interaction",
+                self.approaches[outcome]
+            );
+            for window in Self::WINDOWS {
+                let any = self.gaps[outcome]
+                    .iter()
+                    .filter(|(g, _, _)| *g <= window)
+                    .count();
+                let kind = self.gaps[outcome]
+                    .iter()
+                    .filter(|(g, _, harmful)| *g <= window && !*harmful)
+                    .count();
+                let same = self.gaps[outcome]
+                    .iter()
+                    .filter(|(g, s, _)| *g <= window && *s)
+                    .count();
+                let _ = writeln!(
+                    text,
+                    "  {window:>8.0} {:5.1}% {:5.1}%         {:5.1}%",
+                    100.0 * any as f64 / all,
+                    100.0 * kind as f64 / all,
+                    100.0 * same as f64 / all
+                );
+            }
+            let mut gaps: Vec<f32> = self.gaps[outcome].iter().map(|(g, _, _)| *g).collect();
+            gaps.sort_by(f32::total_cmp);
+            if let Some(median) = gaps.get(gaps.len() / 2) {
+                let _ = writeln!(text, "  median gap to the next approach: {median:.2} h");
+            }
+        }
+        if let Err(err) = std::fs::write(out.join("reapproach.txt"), text) {
+            eprintln!("evidence: cannot write reapproach.txt: {err}");
+        }
+    }
+}
+
+/// **What a week looks like.** Per weekday, over the *full* game-days only (the scenarios start mid-day, so the first and the
+/// last day are partial and would bias a weekday): where person-ticks went by kind of activity, how many exchanges a villager
+/// started and with how many *different* people, how many were with a friend (affinity at or above
+/// `Tuning::friend_affinity` when the exchange resolved), and the mean `social` and `fun` need.
+/// `week.txt` is that table, with a summary row for the workdays and the rest days of the overlay (weekdays 0-4 and 5-6).
+struct WeekLedger {
+    start_weekday: u8,
+    ticks_per_day: u64,
+    villagers: usize,
+    friend_bar: f32,
+    /// The `social` and `fun` slots of `Needs`, `None` in a pack without them.
+    social: Option<usize>,
+    fun: Option<usize>,
+    /// Game-day -> ticks recorded.
+    ticks: BTreeMap<u32, u64>,
+    /// `(game-day, kind of activity) -> person-ticks`.
+    doing: BTreeMap<(u32, usize), u64>,
+    /// Game-day -> `[approaches, accepted, with a friend]`.
+    exchanges: BTreeMap<u32, [u64; 3]>,
+    /// `(actor, game-day) ->` the people they were with.
+    partners: BTreeMap<(Entity, u32), std::collections::BTreeSet<Entity>>,
+    /// Game-day -> `[sum of social, sum of fun]` over villager-ticks.
+    needs: BTreeMap<u32, [f64; 2]>,
+}
+
+/// The kinds of activity a person-tick is sorted into.
+const WEEK_KINDS: [&str; 6] = ["work", "company", "leisure", "sleep", "food", "other"];
+
+fn week_kind(label: &str) -> usize {
+    match label {
+        "work" | "craft" => 0,
+        "chat" | "gossip" | "play" | "compliment" | "snub" | "share" => 1,
+        "relax" | "wander" | "laze" => 2,
+        "sleep" => 3,
+        "eat" | "bake" => 4,
+        _ => 5,
+    }
+}
+
+/// Everything one weekday's full days add up to.
+#[derive(Default)]
+struct WeekAgg {
+    days: u32,
+    doing: [u64; 6],
+    exchanges: [u64; 3],
+    distinct: u64,
+    needs: [f64; 2],
+    person_ticks: u64,
+}
+
+impl WeekLedger {
+    fn new(app: &App, world: &World) -> Self {
+        let ecs = app.world();
+        let settings = ecs.resource::<SocietySettings>();
+        let defs = ecs.resource::<SocietyDefs>();
+        Self {
+            start_weekday: settings.start_weekday,
+            ticks_per_day: (settings.seconds_per_day / settings.tick_secs.max(1.0e-6)).round()
+                as u64,
+            villagers: world.villagers.len(),
+            friend_bar: settings.tuning.friend_affinity,
+            social: defs.need_id("social").map(|id| usize::from(id.0)),
+            fun: defs.need_id("fun").map(|id| usize::from(id.0)),
+            ticks: BTreeMap::new(),
+            doing: BTreeMap::new(),
+            exchanges: BTreeMap::new(),
+            partners: BTreeMap::new(),
+            needs: BTreeMap::new(),
+        }
+    }
+
+    fn record(&mut self, app: &App, world: &World, live: bool) {
+        if !live {
+            return;
+        }
+        let ecs = app.world();
+        let day = ecs.resource::<SocietyClock>().day();
+        let defs = ecs.resource::<SocietyDefs>();
+        *self.ticks.entry(day).or_default() += 1;
+        for &entity in &world.villagers {
+            let label = ecs
+                .get::<Doing>(entity)
+                .map_or_else(|| "nothing".to_owned(), |doing| doing.label(defs));
+            *self.doing.entry((day, week_kind(&label))).or_default() += 1;
+            if let Some(needs) = ecs.get::<Needs>(entity) {
+                let sums = self.needs.entry(day).or_default();
+                for (slot, sum) in [self.social, self.fun].into_iter().zip(sums.iter_mut()) {
+                    *sum += f64::from(slot.and_then(|s| needs.0.get(s).copied()).unwrap_or(0.0));
+                }
+            }
+        }
+    }
+
+    fn approach(&mut self, app: &App, resolved: &InteractionResolved) {
+        let ecs = app.world();
+        let day = ecs.resource::<SocietyClock>().day();
+        let entry = self.exchanges.entry(day).or_default();
+        entry[0] += 1;
+        entry[1] += u64::from(resolved.accepted);
+        let friend = ecs
+            .get::<Ties>(resolved.actor)
+            .and_then(|ties| ties.get(resolved.target))
+            .is_some_and(|tie| tie.affinity >= self.friend_bar);
+        entry[2] += u64::from(friend);
+        self.partners
+            .entry((resolved.actor, day))
+            .or_default()
+            .insert(resolved.target);
+    }
+
+    /// The full days summed by weekday (`None` is every weekday).
+    fn aggregate(&self, weekdays: &[u32]) -> WeekAgg {
+        let mut agg = WeekAgg::default();
+        let full = |day: u32| {
+            self.ticks
+                .get(&day)
+                .is_some_and(|n| *n + 1 >= self.ticks_per_day)
+        };
+        let wanted = |day: u32| weekdays.contains(&((u32::from(self.start_weekday) + day) % 7));
+        for (&day, &ticks) in &self.ticks {
+            if !full(day) || !wanted(day) {
+                continue;
+            }
+            agg.days += 1;
+            agg.person_ticks += ticks * self.villagers as u64;
+            for kind in 0..WEEK_KINDS.len() {
+                agg.doing[kind] += self.doing.get(&(day, kind)).copied().unwrap_or(0);
+            }
+            for (slot, n) in self
+                .exchanges
+                .get(&day)
+                .copied()
+                .unwrap_or_default()
+                .iter()
+                .enumerate()
+            {
+                agg.exchanges[slot] += n;
+            }
+            for (sum, add) in agg
+                .needs
+                .iter_mut()
+                .zip(self.needs.get(&day).copied().unwrap_or_default())
+            {
+                *sum += add;
+            }
+        }
+        agg.distinct = self
+            .partners
+            .iter()
+            .filter(|((_, day), _)| full(*day) && wanted(*day))
+            .map(|(_, set)| set.len() as u64)
+            .sum();
+        agg
+    }
+
+    fn row(&self, label: &str, weekdays: &[u32]) -> String {
+        let agg = self.aggregate(weekdays);
+        let ticks = agg.person_ticks.max(1) as f64;
+        let villager_days = (agg.days as usize * self.villagers).max(1) as f64;
+        let mut row = format!("{label:<10} {:>4}", agg.days);
+        for kind in 0..WEEK_KINDS.len() {
+            let _ = write!(row, " {:>6.1}", 100.0 * agg.doing[kind] as f64 / ticks);
+        }
+        let approaches = agg.exchanges[0].max(1) as f64;
+        let _ = write!(
+            row,
+            " {:>8.2} {:>8.2} {:>7.1} {:>7.1} {:>7.3} {:>7.3}",
+            agg.exchanges[0] as f64 / villager_days,
+            agg.distinct as f64 / villager_days,
+            100.0 * agg.exchanges[2] as f64 / approaches,
+            100.0 * agg.exchanges[1] as f64 / approaches,
+            agg.needs[0] / ticks,
+            agg.needs[1] / ticks,
+        );
+        row
+    }
+
+    /// `week.txt`: a row per weekday, then the workdays (0-4) and rest days (5-6) of the overlay. Percentages are shares of
+    /// villager-ticks; the exchange columns are per villager-day.
+    fn write(&self, out: &Path) {
+        let mut text = String::new();
+        let _ = writeln!(
+            text,
+            "weekday  days   work company leisure  sleep   food  other  approach distinct friend% accept%  social     fun"
+        );
+        for weekday in 0..7u32 {
+            text.push_str(&self.row(&weekday.to_string(), &[weekday]));
+            text.push('\n');
+        }
+        text.push_str(&self.row("workdays", &[0, 1, 2, 3, 4]));
+        text.push('\n');
+        text.push_str(&self.row("rest", &[5, 6]));
+        text.push('\n');
+        if let Err(err) = std::fs::write(out.join("week.txt"), text) {
+            eprintln!("evidence: cannot write week.txt: {err}");
+        }
     }
 }

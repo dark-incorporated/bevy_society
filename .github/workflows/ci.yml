@@ -38,7 +38,9 @@ jobs:
       # The save feature's own tests: `capture`/`restore` and their derives are off by default, so
       # without this line nothing would compile them in CI.
       - run: cargo nextest run --features serde --no-fail-fast
-      # nextest does not run doctests; `cargo test` did, so these three lines keep what it covered.
+      # **The README's code blocks and the crate docs, in all three feature sets.** nextest does not run
+      # doctests, so this line is the only thing compiling them, and `src/lib.rs` includes the README
+      # itself (`struct ReadmeDoctests`), so a block added there is compiled here.
       - run: cargo test --doc && cargo test --no-default-features --doc && cargo test --features serde --doc
       # `tests/rumor_book.rs` is release-only: it lives in a village for twenty-two game-days with 200
       # people, which is 4 m 26 s in a debug build and 33 s optimised. It measures a performance

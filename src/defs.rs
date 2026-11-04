@@ -15,7 +15,7 @@ use bevy::reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::beliefs::{Opinion, Opinions};
-use crate::core::Person;
+use crate::core::{Person, SocietySettings};
 use crate::groups::Memberships;
 use crate::mind::{EmotionKind, Needs, Signals, Trait};
 use crate::model::curves::Curve;
@@ -160,11 +160,23 @@ impl SkillGroup {
 ///
 /// "Meat and honey are meticulously shared among the Ache, but goods purchased by money are not" —
 /// Henrich et al. 2005 (DOI `10.1017/S0140525X05000142`). A good is a level a person holds, nothing more.
+///
+/// **`initial` is what a person holds when they are created**, the way [`NeedDef::initial`] is the level a need
+/// starts at. A society that begins with every larder empty has a transient the running society does not:
+/// the starter pack's village held no bread for its first 22 game-hours and spent the second game-day with 39 %
+/// of its person-ticks at `food` below 0.05 (`docs/loop/runs/2026-10-30-27/research.md`). Starting in a state
+/// typical of the running system is the standard remedy for that initialization bias (Murray & Kelton 1988, DOI
+/// `10.1145/318123.318252`), and a household holding a store is the typical state (Winterhalder et al. 2015, DOI
+/// `10.1179/1749631415y.0000000025`). The default `0.0` is what every pack that omits the field has always had.
+/// A value above `Tuning::stock_ceiling` is held at the ceiling.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GoodDef {
     /// Unique name.
     pub id: String,
+    /// Units of this good a new person holds, 0 or more.
+    #[serde(default)]
+    pub initial: f32,
 }
 
 /// A named capability. Level comes from personality, not from stored state.
@@ -208,6 +220,31 @@ pub struct FactionDef {
     pub ingroup_bias: f32,
 }
 
+/// A rank an activity takes **while one need is low**, and only then.
+///
+/// Maslow (1943, DOI 10.1037/h0054346): "the most prepotent goal will monopolize consciousness ... The less
+/// prepotent needs are minimized, even forgotten or denied", and a satisfied need "is not a motivator". The
+/// utility-AI form is the bucket: on The Sims "motives are bucketed based on their utility value ... a starving
+/// Sim will never even consider watching TV unless they fail to find anything that can solve their hunger"
+/// (Graham, Game AI Pro 1 ch. 9, corpus doc `gameaipro1-ch09-introduction-utility-theory`), which is dual-utility
+/// reasoning whose rank follows the situation (Dill, Game AI Pro 2 ch. 3).
+///
+/// While the actor's `need` is under `below`, the activity's rank is the larger of its own and `rank`, so it is
+/// in the tier that wins over every option of a lower rank — and when it has no viable option (no table to eat
+/// at, a place just failed), the person falls through to the lower tiers as before. Above `below` the activity
+/// is exactly what it was. Nothing in the crate names a need or a number: the pack says which activity answers
+/// which need and how low is low.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UrgentDef {
+    /// The need that makes the activity urgent.
+    pub need: String,
+    /// The level under which it is urgent, in `(0, 1]`.
+    pub below: f32,
+    /// The rank taken while urgent; must exceed the activity's own `rank`.
+    pub rank: u8,
+}
+
 /// Something a person can do, chosen by utility scoring.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -221,6 +258,20 @@ pub struct ActivityDef {
     /// Dual-utility rank; the highest rank with any option above zero wins (Dill 2015).
     #[serde(default)]
     pub rank: u8,
+    /// A higher rank for as long as one need is low (see [`UrgentDef`]); `None` keeps `rank` always.
+    #[serde(default)]
+    pub urgent: Option<UrgentDef>,
+    /// Whether a person doing this cannot be approached. From the moment they arrive at it they are in
+    /// nobody's `near` list, so no one chooses them as the target of a `Person` activity (and they are not a
+    /// `Distance` neighbour), and an activity still walking toward them ends (`completed: false`). Someone
+    /// still walking to it is on their way, not yet unavailable. `false` by default.
+    ///
+    /// This is what `sleep` needs once people keep their own hours ([`Chronotype`](crate::Chronotype)): an
+    /// owl awake at 01:00 stands among sleeping neighbours, and without the flag the village would
+    /// compliment its sleepers. It is the per-activity form of the rule [`Dormant`](crate::Dormant) states
+    /// per person (out of perception, no exchanges).
+    #[serde(default)]
+    pub unavailable: bool,
     /// Multiplies the option's score.
     #[serde(default = "one")]
     pub weight: f32,
@@ -296,6 +347,19 @@ pub enum Input {
     Signal(String),
     /// The clock hour divided by 24.
     Hour,
+    /// The hour on the actor's own clock divided by 24: the clock hour less the actor's
+    /// [`Chronotype`](crate::Chronotype). `Hour` is the village's (social) clock and is the same for
+    /// everybody; this is the actor's body clock, and equals `Hour` for a person with no offset. Use it for
+    /// what the body decides (when to sleep), and `Hour` for what the village decides (when the workshop
+    /// opens). Takes the `Hours` curve like `Hour`.
+    BodyHour,
+    /// **How far through the week it is**, `(weekday + hour / 24) / 7`, in `[0, 1)`: the village's clock, the same for
+    /// everybody, never shifted by a [`Chronotype`](crate::Chronotype). The weekday counts from
+    /// [`SocietySettings::start_weekday`](crate::SocietySettings) on game-day 0, and day 0 is whatever the host calls the
+    /// first day of its week. It is the input of the `Days(from, to)` curve, the way `Hour` is of `Hours`: `Days(0.0, 5.0)`
+    /// is the first five days and `Days(5.0, 7.0)` the last two. It carries the hour of the day as well, so a window may
+    /// start mid-day (`Days(4.75, 6.0)` opens at 18:00 on day 4).
+    Week,
     /// The actor's mood pleasure, rescaled to [0, 1].
     Pleasure,
     /// The actor's mood arousal, rescaled to [0, 1].
@@ -332,6 +396,15 @@ pub enum Input {
     /// the walk). The input itself is a measurement of two stores, not a rate. It needs a `Person` target,
     /// and a target holding no goods at all is not a counterparty.
     Surplus(String),
+    /// **How much of a good the actor itself holds**, in units, clamped to `[0, 1]` like every input.
+    ///
+    /// A unit is whatever the pack calls one: the clamp makes `1.0` the top of the scale, so a pack that
+    /// counts a meal in quarter-loaves rescales it in the curve (`Linear(4.0, 0.0)` reads "a meal in hand"
+    /// as `1.0`). This is the **appetitive** half of a need that a good satisfies: an activity that
+    /// *consumes* the good can score by whether there is any to consume, and the activity that *produces*
+    /// it by whether the shelf is empty, so production answers to the household's own larder rather than
+    /// to the clock alone. It needs no target, and costs one read of the actor's own `Stock`.
+    Stock(String),
     /// A social field value at the target cell. Needs the `fields` feature.
     Field(FieldInput),
     /// A Rhai float expression, clamped to [0, 1].
@@ -798,6 +871,8 @@ pub struct SocietyDefs {
     pub(crate) skills: Vec<SkillGroup>,
     /// Goods, in definition order. Public so a host can count what its pack declares.
     pub goods: Vec<String>,
+    /// What a new person holds of each good, parallel to `goods` ([`GoodDef::initial`]).
+    pub(crate) good_initial: Vec<f32>,
     pub(crate) topics: Vec<TopicSpec>,
     pub(crate) deeds: Vec<DeedSpec>,
     pub(crate) factions: Vec<FactionSpec>,
@@ -833,6 +908,7 @@ impl SocietyDefs {
             signals: Vec::new(),
             skills: Vec::new(),
             goods: Vec::new(),
+            good_initial: Vec::new(),
             good_ids: HashMap::new(),
             topics: Vec::new(),
             deeds: Vec::new(),
@@ -842,6 +918,8 @@ impl SocietyDefs {
                 target: ActivityTarget::Itself,
                 duration_hours: 1.0,
                 rank: 0,
+                urgent: None,
+                unavailable: false,
                 weight: 1.0,
                 considerations: Vec::new(),
                 satisfies: Vec::new(),
@@ -1274,8 +1352,13 @@ impl SocietyDefs {
     }
 
     fn add_good(&mut self, def: GoodDef) -> Result<(), DefsError> {
+        let owner = format!("good '{}'", def.id);
+        if !def.initial.is_finite() || def.initial < 0.0 {
+            return Err(invalid(&owner, "initial must be a number, 0 or more"));
+        }
         register(&mut self.good_ids, "good", &def.id, self.goods.len())?;
         self.goods.push(def.id);
+        self.good_initial.push(def.initial);
         Ok(())
     }
 
@@ -1420,6 +1503,32 @@ impl SocietyDefs {
             return Err(invalid(&owner, "weight must be 0 or more"));
         }
         check_target(&owner, &def.target)?;
+        let urgent = match &def.urgent {
+            Some(urgent) => {
+                let urgent_owner = format!("{owner} urgent");
+                let need = require(
+                    self.need_id(&urgent.need),
+                    "need",
+                    &urgent.need,
+                    &urgent_owner,
+                )?;
+                if !urgent.below.is_finite() || urgent.below <= 0.0 || urgent.below > 1.0 {
+                    return Err(invalid(&urgent_owner, "below must be in (0, 1]"));
+                }
+                if urgent.rank <= def.rank {
+                    return Err(invalid(
+                        &urgent_owner,
+                        "rank must be above the activity's own rank, or it changes nothing",
+                    ));
+                }
+                Some(Urgent {
+                    need,
+                    below: urgent.below,
+                    rank: urgent.rank,
+                })
+            }
+            None => None,
+        };
         register(
             &mut self.activity_ids,
             "activity",
@@ -1460,6 +1569,8 @@ impl SocietyDefs {
             target: def.target,
             duration_hours: def.duration_hours,
             rank: def.rank,
+            urgent,
+            unavailable: def.unavailable,
             weight: def.weight,
             considerations,
             satisfies,
@@ -1498,8 +1609,28 @@ impl SocietyDefs {
         scripts: &mut ScriptCompiler,
     ) -> Result<Term, DefsError> {
         check_input(owner, &term.input, target)?;
-        if matches!(term.curve, Curve::Hours(..)) && !matches!(term.input, Input::Hour) {
-            return Err(invalid(owner, "an Hours curve needs the Hour input"));
+        if matches!(term.curve, Curve::Hours(..))
+            && !matches!(term.input, Input::Hour | Input::BodyHour)
+        {
+            return Err(invalid(
+                owner,
+                "an Hours curve needs the Hour or BodyHour input",
+            ));
+        }
+        if let Curve::Days(from, to) = term.curve {
+            if !matches!(term.input, Input::Week) {
+                return Err(invalid(owner, "a Days curve needs the Week input"));
+            }
+            let days = 0.0..=f32::from(crate::model::DAYS_PER_WEEK);
+            if !days.contains(&from) || !days.contains(&to) {
+                return Err(invalid(
+                    owner,
+                    format!(
+                        "Days({from}, {to}) is outside the week: both ends must be in 0..={}",
+                        crate::model::DAYS_PER_WEEK
+                    ),
+                ));
+            }
         }
         let signal = match &term.input {
             Input::Need(name) => Signal::Need(require(self.need_id(name), "need", name, owner)?),
@@ -1507,6 +1638,8 @@ impl SocietyDefs {
                 Signal::Host(require(self.signal_id(name), "signal", name, owner)?)
             }
             Input::Hour => Signal::Hour,
+            Input::BodyHour => Signal::BodyHour,
+            Input::Week => Signal::Week,
             Input::Pleasure => Signal::Pleasure,
             Input::Arousal => Signal::Arousal,
             Input::Dominance => Signal::Dominance,
@@ -1524,6 +1657,7 @@ impl SocietyDefs {
             Input::Surplus(name) => {
                 Signal::Surplus(require(self.good_id(name), "good", name, owner)?)
             }
+            Input::Stock(name) => Signal::Stock(require(self.good_id(name), "good", name, owner)?),
             Input::Field(field) => Signal::Field(*field),
             Input::Script(source) => Signal::Script(scripts.expression(owner, source)?),
         };
@@ -1700,9 +1834,12 @@ type PersonStateQuery<'w, 's> = Query<
 /// changes only when a length actually differs.
 ///
 /// **`Stock` is added here too**, as a `Component` when the pack declares goods, so a host that adds a good
-/// to its definitions file does not also have to remember to spawn one.
+/// to its definitions file does not also have to remember to spawn one. A new `Stock`, and the slots a short
+/// one gains, start at each good's [`GoodDef::initial`] (held at `Tuning::stock_ceiling`), exactly as a need
+/// starts at its `initial`; a `Stock` of the right length is the host's own and is left alone.
 pub fn size_person_state(
     defs: Res<SocietyDefs>,
+    settings: Res<SocietySettings>,
     mut commands: Commands,
     mut people: PersonStateQuery,
 ) {
@@ -1710,19 +1847,24 @@ pub fn size_person_state(
     let signal_count = defs.signals.len();
     let topic_count = defs.topics.len();
     let good_count = defs.goods.len();
+    let ceiling = settings.tuning.stock_ceiling;
+    let starting = |slot: usize| defs.good_initial.get(slot).map_or(0.0, |&n| n.min(ceiling));
     for (entity, mut needs, mut signals, mut opinions, stock) in &mut people {
         // **Stock is sized with the rest of the per-person state**, so a host that adds a good to its
         // definitions file does not have to remember to spawn a component for it.
         match stock {
             Some(mut stock) => {
-                if stock.0.len() != good_count {
-                    stock.0.resize(good_count, 0.0);
+                let have = stock.0.len();
+                if have > good_count {
+                    stock.0.truncate(good_count);
+                } else if have < good_count {
+                    stock.0.extend((have..good_count).map(starting));
                 }
             }
             None if good_count > 0 => {
                 commands
                     .entity(entity)
-                    .insert(crate::Stock(vec![0.0; good_count]));
+                    .insert(crate::Stock((0..good_count).map(starting).collect()));
             }
             None => {}
         }
@@ -1798,6 +1940,10 @@ pub(crate) struct ActivitySpec {
     pub(crate) target: ActivityTarget,
     pub(crate) duration_hours: f32,
     pub(crate) rank: u8,
+    /// The rank taken while a need is low; see [`UrgentDef`].
+    pub(crate) urgent: Option<Urgent>,
+    /// Whether a person doing this is out of everyone else's `near` list; see [`ActivityDef::unavailable`].
+    pub(crate) unavailable: bool,
     pub(crate) weight: f32,
     pub(crate) considerations: Vec<Term>,
     pub(crate) satisfies: Vec<(NeedId, f32)>,
@@ -1807,6 +1953,31 @@ pub(crate) struct ActivitySpec {
     /// Goods used up per completed use.
     pub(crate) consumes: Vec<(GoodId, f32)>,
     pub(crate) barks: Vec<String>,
+}
+
+/// A compiled [`UrgentDef`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Urgent {
+    pub(crate) need: NeedId,
+    pub(crate) below: f32,
+    pub(crate) rank: u8,
+}
+
+impl ActivitySpec {
+    /// The rank this activity has for a person whose needs are `levels`: its own, raised to `urgent.rank`
+    /// while the named need is under `urgent.below`.
+    pub(crate) fn rank_for(&self, levels: &[f32]) -> u8 {
+        match self.urgent {
+            Some(urgent)
+                if levels
+                    .get(usize::from(urgent.need.0))
+                    .is_some_and(|level| *level < urgent.below) =>
+            {
+                self.rank.max(urgent.rank)
+            }
+            _ => self.rank,
+        }
+    }
 }
 
 /// A compiled consideration: a signal through a curve.
@@ -1825,6 +1996,10 @@ pub enum Signal {
     Host(SignalId),
     /// Clock hour / 24.
     Hour,
+    /// Body-clock hour / 24 ([`Input::BodyHour`]).
+    BodyHour,
+    /// Position in the week / 7 ([`Input::Week`]).
+    Week,
     /// Mood pleasure.
     Pleasure,
     /// Mood arousal.
@@ -1851,6 +2026,8 @@ pub enum Signal {
     Skill(SkillId),
     /// The joint surplus a trade in this good would produce.
     Surplus(GoodId),
+    /// How much of a good the actor holds.
+    Stock(GoodId),
     /// A social field value.
     Field(FieldInput),
     /// A compiled Rhai expression.

@@ -2,6 +2,8 @@
 
 A Bevy 0.20 library that simulates societies of NPCs: personalities, moods, needs, memories, relationships, opinions, rumors, reputation, factions and status; utility-AI daily lives; Rhai-scripted triggers; and dialogue and barks through `bevy_speech_bubbles`. Every model is distilled from social-psychology and game-AI papers held in the home-still corpus, and every behaviour is deterministic for a given seed.
 
+README and docs follow https://github.com/bevy-coven/.github/blob/main/DOCUMENTATION.md; a feature is not done until its README line and, if visible, its GIF exist.
+
 ## Force pushes and deletions need the user's express permission
 
 Never do any of the following unless the user has approved that specific action, by name, in the current conversation. A loop brief, a skill, a standing instruction such as "commit, push, PR, merge", or an earlier session's approval is not permission.
@@ -14,7 +16,7 @@ When one of these seems necessary, stop and ask. Name the exact command, what it
 
 ## Source of truth
 
-This repository, [`Ladvien/bevy_society`](https://github.com/Ladvien/bevy_society), is canonical. MIT OR Apache-2.0. Its ladvien dependencies (`bevy_speech_bubbles`, `bevy_stigmergy`, `bevy_orca`, `bevy_emerge_rng`, and `bevy_fairy` in the examples) are consumed from **crates.io by version**, except `bevy_fairy`, which stays a git dev-dependency and is stripped by `cargo publish`. A missing feature or a bug in one of them becomes an issue (`enhancement` or `bug`) or a PR on that repository, never a patch or a copy here: search its open issues first and add to a matching one. Bump a version here in its own commit, and move the whole family together.
+This repository, [`bevy-coven/bevy_society`](https://github.com/bevy-coven/bevy_society), is canonical. MIT OR Apache-2.0. Its ladvien dependencies (`bevy_speech_bubbles`, `bevy_stigmergy`, `bevy_orca`, `bevy_grimoire_rng`, and `bevy_fairy` in the examples) are consumed from **crates.io by version**, except `bevy_fairy`, which stays a git dev-dependency and is stripped by `cargo publish`. A missing feature or a bug in one of them becomes an issue (`enhancement` or `bug`) or a PR on that repository, never a patch or a copy here: search its open issues first and add to a matching one. Bump a version here in its own commit, and move the whole family together.
 
 ## Version pin
 
@@ -26,6 +28,7 @@ Pinned to **Bevy 0.20.0**. Read the vendored source (`~/.cargo/registry/src/inde
 - `assets/starter.society.ron` — the starter pack every host starts from (`include_str!`ed at
 `src/defs.rs:767`; `examples/assets/` holds only `village.society.ron` and `village.dialogue.ron`).
 - `examples/assets/village.society.ron` — the village's additions to the starter pack.
+- `examples/assets/provisioning.society.ron` — an overlay (opt-in) whose `bake` and `eat` read the actor's own shelf (`Input::Stock`): a hungry household with a bare shelf makes bread, one holding bread does not. A host replaces the starter's two activities by id; the starter pack itself is unchanged (`docs/loop/needs-decision/households-provision-themselves.md`).
 - `examples/common/recorder.rs` — the headless PNG recorder the capture example drives.
 - `tools/gif.py` — frames to a caption-burned GIF (Pillow only; this is the encoder). `tools/gif.sh` is the ffmpeg and ImageMagick variant and cannot run where those are absent.
 - `docs/README.md` — the documentation index.
@@ -48,7 +51,7 @@ Pinned to **Bevy 0.20.0**. Read the vendored source (`~/.cargo/registry/src/inde
 - `src/script.rs` — Rhai compilation, the sandbox limits and the `ctx` / `fx` runtime API.
 - `src/absence.rs` — `Away` (core.rs) is missed by the close and its return is `PersonReturned`: the missing level, the reunion lift and the return queue, registered by `MindPlugin`.
 - `tests/absence.rs` — missing grows with closeness and days, stops at `missing_cap`, a return is announced once, `Deceased` replaces `Away`, a save mid-absence (feature `serde`).
-- `src/mind.rs` — `MindPlugin` (`SocietySystems::Mind`): emotions and the `Appraise` message, PAD mood with contagion, needs decay, personality and the `Add<Person>` baseline observer.
+- `src/mind.rs` — `MindPlugin` (`SocietySystems::Mind`): emotions and the `Appraise` message, PAD mood with contagion, needs decay, personality, `Chronotype` (a person's body-clock offset in hours, written by the host; `Input::BodyHour` reads it) and the `Add<Person>` baseline observer.
 - `src/model/mod.rs` — engine-free math module root; re-exports `Curve`.
 - `src/model/curves.rs` — response curves (`Curve`, `logistic`, `hour_window`).
 - `src/model/pad.rs` — personality-to-mood baseline (Mehrabian 1996, ALMA).
@@ -64,7 +67,12 @@ Pinned to **Bevy 0.20.0**. Read the vendored source (`~/.cargo/registry/src/inde
 - `tests/defs.rs` — definition parsing, merging, id interning and error messages.
 - `tests/fields.rs` — millers' presence field points toward their cluster (feature `fields`).
 - `tests/economy.rs` — a balanced economy's price rests and a shortage moves it; `Stock` survives a save.
+- `tests/starting_larder.rs` — a person is created holding each good's `initial` (held at the ceiling, a short `Stock` grows with it, a host's full-length one is left alone), and a loaf a head removes the second game-day's famine.
 - `tests/trade.rs` — a good changes hands only on a surplus above `trade_reserve` and `trade_margin`, a two-good swap conserves both, and trade narrows the spread of stores.
+- `tests/stock_input.rs` — `Input::Stock` reads the actor's own holding, clamped to `[0, 1]`; a curve rescales it; an undeclared good is refused at load.
+- `tests/provisioning.rs` — a hungry household with a bare shelf bakes at noon where the starter's dawn window is shut, and a household holding bread makes none (the overlay against the starter pack).
+- `tests/urgent.rs` — `ActivityDef::urgent` raises a rank while a need is low (a hungry person eats where a fed one plays, strictly under the line, falling through when the meal has nowhere to happen, tiers against a static rank, the trace records the tier, malformed lines refused at load) and the provisioning overlay puts a hungry household first.
+- `tests/chronotype.rs` — the body-clock arithmetic and sampler, a lark, a plain person and an owl going to bed by their own clocks, a sleeper (`ActivityDef::unavailable`) not being a target and a walk toward one ending interrupted, the `Hours` refusal, an authored placement and a save carrying the offset.
 - `tests/leaf.rs` — the crate boundary: dependency list, forbidden names, engine-free `src/model/`, lookup-only hash collections.
 - `tests/mind.rs` — emotion half-life, mood lift toward Joy and return to baseline, needs decay at `decay_per_day`.
 - `tests/dialogue.rs` — conversation choice and `if` conditions, node effects, barks, speaker lifetime and the missing-plugin panic (feature `dialogue`).

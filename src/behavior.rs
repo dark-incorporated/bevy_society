@@ -7,7 +7,7 @@
 use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 use bevy::transform::components::Transform;
-use bevy_emerge_rng::DetRng;
+use bevy_grimoire_rng::DetRng;
 
 use crate::Tuning;
 use crate::core::{Perception, PersonIndex, SocietyClock, SocietySettings};
@@ -120,6 +120,16 @@ pub(crate) struct FailedPlaces(pub(crate) Vec<(Entity, f64)>);
 /// forgot it would let the next tick's insult through a refractory the uninterrupted run was still holding.
 #[derive(Component, Debug, Clone, Default, PartialEq)]
 pub(crate) struct RecentHarm(pub(crate) Vec<(Entity, f64)>);
+
+/// People this person has just been refused by, and the game-day each may be approached again
+/// (`Tuning::rebuff_memory_hours`).
+///
+/// Written by `exchange` when an affiliative interaction (no deed, or one that does not harm) is refused by its
+/// target's acceptance draw; read by `decide_activities`, which drops those people from the targets of every
+/// affiliative `Person` activity. Pruned on every write, in insertion order. Saved (`PersonSave::rebuffed`): a
+/// reload that forgot it would send the next decision back to someone the uninterrupted run was still avoiding.
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub(crate) struct Rebuffed(pub(crate) Vec<(Entity, f64)>);
 
 // -------------------------------------------------------------------------------------------------
 // Messages
@@ -1305,7 +1315,16 @@ fn end_activities(
             || match doing.target {
                 DoingTarget::Person(target) => dormant.get(target).is_ok(),
                 _ => false,
-            };
+            }
+            // **A walk toward someone who has since fallen asleep ends** the same way: there is nobody to
+            // meet. An exchange already under way is not undone.
+            || (doing.arrived_day.is_none()
+                && match doing.target {
+                    DoingTarget::Person(target) => {
+                        people.get(target).is_ok_and(|theirs| is_unavailable(&defs, theirs))
+                    }
+                    _ => false,
+                });
         if suspended {
             endings.push((person, spec.name.clone(), false));
             continue;
@@ -1451,6 +1470,10 @@ struct Decision {
     /// ever looks at `close_ties`, so filtering to them is the same answer at a `close_ties`-sized cost.
     close_doing: Vec<(Entity, u16)>,
     hour: f32,
+    /// How far through the week it is in days (`weekday + hour / 24`, `[0, 7)`): [`Input::Week`](crate::Input::Week) over 7.
+    week: f32,
+    /// The hour on this person's own clock: `hour` less their [`Chronotype`](crate::Chronotype).
+    body_hour: f32,
     perception_radius: f32,
     /// The actor's own goods, so `Surplus` can ask what a unit is worth to it.
     stock: crate::Stock,
@@ -1476,6 +1499,7 @@ struct Decider<'w> {
     emotions: &'w Emotions,
     home: Option<&'w crate::Home>,
     bound: Option<&'w crate::BoundPlaces>,
+    chronotype: Option<&'w crate::Chronotype>,
 }
 
 /// Everything a `Signal::Script` consideration needs to be evaluated (plan D7).
@@ -1520,6 +1544,17 @@ struct DecisionQueries<'w, 's> {
     doing: Query<'w, 's, &'static Doing>,
     failed: Query<'w, 's, &'static FailedPlaces>,
     harmed: Query<'w, 's, &'static RecentHarm>,
+    rebuffed: Query<'w, 's, &'static Rebuffed>,
+}
+
+/// Whether a person is doing an `unavailable` activity ([`ActivityDef::unavailable`](crate::ActivityDef)) *now*:
+/// they have arrived at it. A person still walking to bed is heading there, not asleep, and can be approached.
+fn is_unavailable(defs: &SocietyDefs, doing: &Doing) -> bool {
+    doing.arrived_day.is_some()
+        && defs
+            .activities
+            .get(usize::from(doing.activity.0))
+            .is_some_and(|spec| spec.unavailable)
 }
 
 /// Whether an activity's interaction carries a deed that hurts its target (`harm < 0`).
@@ -1568,12 +1603,13 @@ fn decide_activities(
         doing,
         failed,
         harmed,
+        rebuffed,
     } = world;
-    use bevy_emerge_rng::DetRng;
+    use bevy_grimoire_rng::DetRng;
 
     // (person, scored options, the host signals the options were scored with) for the trace; only
     // filled when a host added the resource.
-    type Scored = (String, f32, bool);
+    type Scored = (String, f32, bool, u8);
     let mut recorded: Vec<(Entity, Vec<Scored>, Vec<f32>)> = Vec::new();
 
     let now = clock.now_days;
@@ -1587,8 +1623,27 @@ fn decide_activities(
             .iter()
             .any(|term| matches!(term.signal, Signal::Surplus(_)))
     });
+    // **Who is asleep, once per tick and by slot.** A neighbour check inside the per-person loop is a query per
+    // neighbour per decision, and at a society where everybody re-decides each tick that is the population times
+    // its neighbourhood; one pass over `PersonIndex.sorted` answers the same question by index. Empty (and never
+    // read) for a pack with no `unavailable` activity.
+    let any_unavailable = defs.activities.iter().any(|activity| activity.unavailable);
+    let unavailable_slots: Vec<bool> = if any_unavailable {
+        index
+            .sorted
+            .iter()
+            .map(|&(_, entity)| {
+                doing
+                    .get(entity)
+                    .is_ok_and(|theirs| is_unavailable(&defs, theirs))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let tier_cutoff = tuning.tier_cutoff;
     let hour = clock.hour();
+    let week = clock.week_position(settings.start_weekday);
 
     // Occupancy: how many people already target each place.
     let mut used: Vec<(Entity, u32)> = Vec::new();
@@ -1700,6 +1755,11 @@ fn decide_activities(
                 if other == person {
                     continue;
                 }
+                // **A person who is asleep cannot be approached**: they are not a `Person` target and not a
+                // neighbour for `Distance`. Skipped for both lists, so the two stay index-aligned.
+                if unavailable_slots.get(j).copied().unwrap_or(false) {
+                    continue;
+                }
                 near.push((other, pos));
                 near_ids.push(index.sorted.get(j).map_or(u32::MAX, |(id, _)| id.0));
             }
@@ -1729,6 +1789,8 @@ fn decide_activities(
                 .copied()
                 .collect(),
             hour,
+            body_hour: view.chronotype.copied().unwrap_or_default().body_hour(hour),
+            week,
             perception_radius: settings.perception_radius,
             trade_reserve: tuning.trade_reserve,
             trade_margin: tuning.trade_margin,
@@ -1792,7 +1854,7 @@ fn decide_activities(
         let mut best: Option<(u8, Vec<Candidate>)> = None;
         // Every option that scored, for the trace only. `best` keeps the winning rank tier, so
         // without this a host would never see the lower-rank activities a choice ruled out.
-        let mut all_scored: Vec<(String, f32)> = Vec::new();
+        let mut all_scored: Vec<(String, f32, u8)> = Vec::new();
         for (i, spec) in defs.activities.iter().enumerate() {
             // Index 0 is the reserved idle activity: it is the fallback, never a candidate.
             if i == 0 {
@@ -1833,6 +1895,23 @@ fn decide_activities(
                         .0
                         .iter()
                         .any(|(spared, until)| spared == other && *until > now),
+                    _ => true,
+                });
+            }
+            // **A person who has just refused this one is not a target of another approach** until the memory
+            // expires (`Tuning::rebuff_memory_hours`): excluded people do not seek reconnection with the one who
+            // excluded them (Maner et al. 2007, DOI 10.1037/0022-3514.92.1.42). A harmful activity is held by the
+            // retaliation refractory above instead. Filtered after `targets_for`, like the lists above, so the
+            // RNG draws it makes are the same whether or not anything is remembered.
+            if tuning.rebuff_memory_hours.is_some()
+                && !activity_is_harmful(&defs, spec)
+                && let Ok(memory) = rebuffed.get(person)
+            {
+                targets.retain(|target| match target {
+                    DoingTarget::Person(other) => !memory
+                        .0
+                        .iter()
+                        .any(|(refused_by, until)| refused_by == other && *until > now),
                     _ => true,
                 });
             }
@@ -1895,28 +1974,33 @@ fn decide_activities(
                 weight: spec.weight,
                 score,
             };
+            // **The rank follows the need** for an activity that carries an `urgent` rank (Maslow's prepotency,
+            // the Sims' need buckets): while the named need is low the option is in a higher tier than the
+            // options that are not, and when it has no candidate the lower tiers decide as before.
+            let rank = spec.rank_for(&needs.0);
             if trace.is_some() {
                 all_scored.push((
                     defs.activity_name(ActivityId(candidate.activity))
                         .to_owned(),
                     candidate.score,
+                    rank,
                 ));
             }
             match &mut best {
-                Some((rank, list)) if *rank == spec.rank => list.push(candidate),
-                Some((rank, list)) if spec.rank > *rank => {
-                    *rank = spec.rank;
+                Some((tier, list)) if *tier == rank => list.push(candidate),
+                Some((tier, list)) if rank > *tier => {
+                    *tier = rank;
                     *list = vec![candidate];
                 }
                 Some(_) => {}
-                None => best = Some((spec.rank, vec![candidate])),
+                None => best = Some((rank, vec![candidate])),
             }
         }
 
         if trace.is_some() {
-            let mut scored: Vec<(String, f32, bool)> = all_scored
+            let mut scored: Vec<Scored> = all_scored
                 .into_iter()
-                .map(|(name, score)| (name, score, false))
+                .map(|(name, score, rank)| (name, score, false, rank))
                 .collect();
             scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
             recorded.push((person, scored, decision.signals.clone()));
@@ -1978,9 +2062,10 @@ fn decide_activities(
                     defs.activity_name(crate::defs::IDLE_ACTIVITY).to_owned(),
                     1.0,
                     true,
+                    0,
                 ));
             } else {
-                for (name, _, is_chosen) in scored.iter_mut() {
+                for (name, _, is_chosen, _) in scored.iter_mut() {
                     *is_chosen = defs.activity_id(name).map(|id| id.0) == chosen;
                 }
             }
@@ -2024,11 +2109,14 @@ fn decide_activities(
                 signals,
                 options: scored
                     .into_iter()
-                    .map(|(activity, score, chosen)| crate::trace::ScoredOption {
-                        activity,
-                        score,
-                        chosen,
-                    })
+                    .map(
+                        |(activity, score, chosen, rank)| crate::trace::ScoredOption {
+                            activity,
+                            score,
+                            chosen,
+                            rank,
+                        },
+                    )
                     .collect(),
             });
         }
@@ -2159,7 +2247,7 @@ fn targets_for(
     fields: Option<&FieldGrids>,
     rng: &mut rand_chacha::ChaCha8Rng,
 ) -> Vec<DoingTarget> {
-    use bevy_emerge_rng::DetRng;
+    use bevy_grimoire_rng::DetRng;
     match target {
         ActivityTarget::Itself => vec![DoingTarget::Itself],
         ActivityTarget::Home => home.map_or_else(Vec::new, |h| vec![DoingTarget::Place(h)]),
@@ -2368,6 +2456,8 @@ fn signal_value(
             .copied()
             .unwrap_or(0.0),
         Signal::Hour => decision.hour / 24.0,
+        Signal::BodyHour => decision.body_hour / 24.0,
+        Signal::Week => decision.week / f32::from(crate::model::DAYS_PER_WEEK),
         Signal::Pleasure => (decision.mood[0] + 1.0) / 2.0,
         Signal::Arousal => (decision.mood[1] + 1.0) / 2.0,
         Signal::Dominance => (decision.mood[2] + 1.0) / 2.0,
@@ -2408,6 +2498,9 @@ fn signal_value(
                 }
             })
         }
+        // **The actor's own shelf.** Read from the same copy of `Stock` the `Surplus` arm uses; an actor with
+        // no `Stock` component holds nothing, which is what `Stock::default()` reports.
+        Signal::Stock(id) => decision.stock.get(id),
         // **A skill is read, not stored.** The level is the trait its group names, so the same personality
         // is the same competence everywhere and nothing has to be saved. An undefined skill cannot reach
         // here: `compile_term` resolves the name against the defs and refuses a package that names one.
@@ -2635,6 +2728,22 @@ fn exchange(
                 -settings.tuning.rejection_affinity_penalty,
                 &settings.tuning,
             );
+        }
+        // **A refusal is remembered** (`Tuning::rebuff_memory_hours`): the refused person does not go back to
+        // the one who refused them until the memory expires. Only an affiliative approach: a refused insult is
+        // held by the retaliation refractory above. `requires` refusals returned before this point.
+        if let Some(hours) = settings.tuning.rebuff_memory_hours
+            && !spec
+                .deed
+                .and_then(|d| defs.deeds.get(usize::from(d.0)))
+                .is_some_and(|deed| deed.harm < 0.0)
+        {
+            let mut refused = world.get::<Rebuffed>(actor).cloned().unwrap_or_default();
+            refused
+                .0
+                .retain(|(other, until)| *other != target && *until > now);
+            refused.0.push((target, now + f64::from(hours) / 24.0));
+            world.entity_mut(actor).insert(refused);
         }
         // **The definition's own `on_reject` emotion wins.** A pack that says what a refusal feels
         // like is not second-guessed; the crate's number is the fallback for a pack that says nothing,

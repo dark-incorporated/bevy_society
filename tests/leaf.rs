@@ -18,7 +18,7 @@ const ALLOWED_DEPS: &[&str] = &[
     "serde",
     "ron",
     "rand_chacha",
-    "bevy_grimoire_rng",
+    "blueprint_rng",
     "bevy_speech_bubbles",
     "bevy_stigmergy",
     "bevy_orca",

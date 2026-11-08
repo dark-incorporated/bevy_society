@@ -11,7 +11,7 @@ bevy_society = "0.9"
 ```
 
 It is on crates.io, and its ladvien dependencies (`bevy_speech_bubbles`, `bevy_stigmergy`,
-`bevy_orca`, `bevy_grimoire_rng`) are crates.io versions too, so a consumer needs no `[patch]`. Pin an
+`bevy_orca`, `blueprint_rng`) are crates.io versions too, so a consumer needs no `[patch]`. Pin an
 exact version in a real project (`bevy_society = "=0.9.0"`), since a pre-1.0 minor bump may break.
 `bevy_fairy` is only a **dev**-dependency of this repository's examples and never reaches a consumer.
 
@@ -92,7 +92,7 @@ people; it used to produce no target at all, and that was measured to be a large
 7.8% to 20.1% of pairs, because the same hostile events landed on a contact graph made dense by unemployment. If
 you want a crowd to be *unattractive* rather than impossible, say so in a consideration — `Place(tag)` already
 picks the nearest place, so a host can price a busy one itself. The measurement is
-[`runs/2026-10-25-10`](https://github.com/bevy-coven/bevy_society/blob/main/docs/loop/runs/2026-10-25-10/eval.md).
+[`runs/2026-10-25-10`](https://github.com/dark-incorporated/bevy_society/blob/main/docs/loop/runs/2026-10-25-10/eval.md).
 
 ### Solid buildings: `Obstacle`
 

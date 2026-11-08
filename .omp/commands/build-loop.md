@@ -88,7 +88,7 @@ finish or revert it first.
 Before you pick an item, list the repository's open issues and triage them:
 
 ```sh
-gh issue list --repo bevy-coven/bevy_society --state open --limit 100 \
+gh issue list --repo dark-incorporated/bevy_society --state open --limit 100 \
   --json number,title,labels,createdAt --jq '.[] | "#\(.number) \(.title)"'
 ```
 
@@ -103,7 +103,7 @@ Then, in this order:
    others.
 2. **An issue labelled `consumer` is the pass's item next, ahead of the series and your own candidates.**
    A project built on this crate needs it and is waiting. The `consumer:<name>` label says which project;
-   `consumer:bevy_grimoire` is the owner's editor. Its own work resumes when the issue is closed as completed
+   `consumer:bevy_dark_factory` is the owner's editor. Its own work resumes when the issue is closed as completed
    and it moves its git pin to a `main` commit containing the fix. Take the oldest one you can work this pass.
    - **Build the general form.** The requester is the example, never a name in this crate's API, a path or a
      default: this crate serves other projects too. Where an issue asks for something shaped to one project,
@@ -166,7 +166,7 @@ happens. One sentence on why your pick beats the runner-up. You may
 invent features that fit the design; justify the fit with a paper.
 
 **A pass never ends idle** (owner, 2026-10-29: "If they're not addressing bugs or enhancing features, they need to evolve their own code base to support Bevy Emerge better or add new features. Research these things in home still, implement them. They shouldn't stay idle."). An empty issue list or a stale backlog is this step's input, never a reason to ship nothing, and a candidate is not "speculation" once it is researched. When the ranked list above gives no workable item, take the first of these that applies:
-1. **What the owner's editor needs from this crate.** bevy_grimoire configures this crate live from its own panels: the crate's own serde types are the data, saved in a game's project and edited live (its `AGENTS.md`, "Use the ladvien crate family"). Read its issues for this crate (`gh issue view <N> --repo bevy-coven/bevy_grimoire` for #104 villagers with homes, work and factions, and #105 Rhai triggers) and how the editor uses the crate today (a shallow clone of `bevy-coven/bevy_grimoire` under `/tmp`, removed afterwards). Build the crate-side piece that makes that integration easier or richer, in this crate's general form and never named for the editor: authored definitions that serialise and reload at runtime, validation with a useful error, presets, a query or message the editor can show, a preview it can drive. Prove it with a test here.
+1. **What the owner's editor needs from this crate.** bevy_dark_factory configures this crate live from its own panels: the crate's own serde types are the data, saved in a game's project and edited live (its `AGENTS.md`, "Use the ladvien crate family"). Read its issues for this crate (`gh issue view <N> --repo dark-incorporated/bevy_dark_factory` for #104 villagers with homes, work and factions, and #105 Rhai triggers) and how the editor uses the crate today (a shallow clone of `dark-incorporated/bevy_dark_factory` under `/tmp`, removed afterwards). Build the crate-side piece that makes that integration easier or richer, in this crate's general form and never named for the editor: authored definitions that serialise and reload at runtime, validation with a useful error, presets, a query or message the editor can show, a preview it can drive. Prove it with a test here.
 2. **A model or behaviour a shipping game expects and this crate lacks**, found by research: home-still first (`distill_search`; for a paper the corpus lacks, `paper_search`, `paper_download`, `scribe_convert`, then `distill_index`), then shipped-game practice, then section 3 before any code.
 3. **Depth on the weakest existing model**: run its scenario from `scenarios.yaml`, measure it against its research note, and improve the worst gap.
 
@@ -267,7 +267,7 @@ section). A human contributor still opens a PR.
 
 ### README, demos and docs stay true
 
-README and docs follow https://github.com/bevy-coven/.github/blob/main/DOCUMENTATION.md; a feature is not done until its README line and, if visible, its GIF exist.
+README and docs follow https://github.com/dark-incorporated/.github/blob/main/DOCUMENTATION.md; a feature is not done until its README line and, if visible, its GIF exist.
 
 A README is read before anything else, so a false line there costs more than a false line anywhere else.
 An audit on 2026-10-27 found one in each of the four loop repos: a `tour.gif` captioned "at noon" over a HUD
@@ -278,7 +278,7 @@ recording of the GIF above it when it shows different objects. Before you push a
 1. **Put it in the section it belongs to.** Do not append to the introduction or to the end, and do not
    restructure the README in a feature pass. The order is the org guide's: title, the Vibe Coded banner, the
    pitch, one badge row, the hero GIF, the status line, the why line, quick start, try it, what you can do,
-   part of the coven, Bevy compatibility, learn more, who and licence — and an item added in the wrong place
+   part of Dark Inc., Bevy compatibility, learn more, who and licence — and an item added in the wrong place
    undoes it. Longer material lives in `docs/guide/`, never in the README.
 2. **A caption describes the file as it exists.** Open the GIF or still (frame count, size, any HUD burned into
    it) and write only what you can read off it; a figure quoted from program output comes from running that

@@ -2,7 +2,7 @@
 
 A Bevy 0.20 library that simulates societies of NPCs: personalities, moods, needs, memories, relationships, opinions, rumors, reputation, factions and status; utility-AI daily lives; Rhai-scripted triggers; and dialogue and barks through `bevy_speech_bubbles`. Every model is distilled from social-psychology and game-AI papers held in the home-still corpus, and every behaviour is deterministic for a given seed.
 
-README and docs follow https://github.com/bevy-coven/.github/blob/main/DOCUMENTATION.md; a feature is not done until its README line and, if visible, its GIF exist.
+README and docs follow https://github.com/dark-incorporated/.github/blob/main/DOCUMENTATION.md; a feature is not done until its README line and, if visible, its GIF exist.
 
 ## Force pushes and deletions need the user's express permission
 
@@ -16,7 +16,7 @@ When one of these seems necessary, stop and ask. Name the exact command, what it
 
 ## Source of truth
 
-This repository, [`bevy-coven/bevy_society`](https://github.com/bevy-coven/bevy_society), is canonical. MIT OR Apache-2.0. Its ladvien dependencies (`bevy_speech_bubbles`, `bevy_stigmergy`, `bevy_orca`, `bevy_grimoire_rng`, and `bevy_fairy` in the examples) are consumed from **crates.io by version**, except `bevy_fairy`, which stays a git dev-dependency and is stripped by `cargo publish`. A missing feature or a bug in one of them becomes an issue (`enhancement` or `bug`) or a PR on that repository, never a patch or a copy here: search its open issues first and add to a matching one. Bump a version here in its own commit, and move the whole family together.
+This repository, [`dark-incorporated/bevy_society`](https://github.com/dark-incorporated/bevy_society), is canonical. MIT OR Apache-2.0. Its ladvien dependencies (`bevy_speech_bubbles`, `bevy_stigmergy`, `bevy_orca`, `blueprint_rng`, and `bevy_fairy` in the examples) are consumed from **crates.io by version**, except `bevy_fairy`, which stays a git dev-dependency and is stripped by `cargo publish`. A missing feature or a bug in one of them becomes an issue (`enhancement` or `bug`) or a PR on that repository, never a patch or a copy here: search its open issues first and add to a matching one. Bump a version here in its own commit, and move the whole family together.
 
 ## Version pin
 

@@ -279,7 +279,7 @@ impl Plugin for BehaviorPlugin {
                 FixedUpdate,
                 // The walk runs every fixed step, not only on society ticks, so motion stays smooth
                 // while the simulation ticks slowly — the same rule `steer_movers` follows.
-                walk_toward_destination.after(crate::SocietySystems::Rules),
+                walk_toward_destination.in_set(crate::SocietySystems::Motion),
             )
             .add_systems(
                 FixedUpdate,
@@ -312,9 +312,7 @@ impl Plugin for BehaviorPlugin {
             )
             .add_systems(
                 FixedUpdate,
-                report_to_triggers
-                    .after(crate::SocietySystems::Interact)
-                    .before(crate::SocietySystems::Rules),
+                report_to_triggers.in_set(crate::SocietySystems::Report),
             );
     }
 
@@ -332,7 +330,10 @@ impl Plugin for BehaviorPlugin {
         warn_walk_outlasts_activity(defs, &settings);
         warn_unbalanced_needs(defs);
         warn_unmade_goods(defs);
-        app.add_systems(Startup, warn_unreachable_places);
+        app.add_systems(
+            Startup,
+            warn_unreachable_places.in_set(crate::SocietySystems::Setup),
+        );
     }
 }
 

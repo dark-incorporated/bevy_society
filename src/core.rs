@@ -12,7 +12,7 @@ use bevy::ecs::entity::Entity;
 use bevy::ecs::lifecycle::{Add, Remove};
 use bevy::ecs::observer::On;
 use bevy::ecs::query::Has;
-use bevy::ecs::reflect::ReflectComponent;
+use bevy::ecs::reflect::{ReflectComponent, ReflectResource};
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::{IntoScheduleConfigs, SystemSet};
 use bevy::ecs::system::{Commands, Local, Query, Res, ResMut};
@@ -20,6 +20,9 @@ use bevy::ecs::world::World;
 use bevy::log::{error, warn};
 use bevy::math::{Vec2, Vec3};
 use bevy::reflect::Reflect;
+use bevy::reflect::std_traits::ReflectDefault;
+#[cfg(feature = "serde")]
+use bevy::reflect::{ReflectDeserialize, ReflectSerialize};
 use bevy::time::{Fixed, Time};
 use bevy::transform::components::{GlobalTransform, Transform};
 use rand_chacha::ChaCha8Rng;
@@ -33,6 +36,7 @@ use crate::rumor::RumorBook;
 
 /// Which two world axes the society lives on. Positions are projected onto these axes.
 #[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum SocietyPlane {
     /// Ground plane of a 3D world: `(x, z)`.
     #[default]
@@ -61,6 +65,7 @@ impl SocietyPlane {
 
 /// How witnesses judge a rule-breaking actor's trust (see the reputation note).
 #[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum AssessmentNorm {
     /// Image scoring (Nowak & Sigmund 1998, DOI 10.1038/31225): trust follows the deed alone.
     ImageScoring,
@@ -77,6 +82,11 @@ pub enum AssessmentNorm {
 /// default chosen so a society of a few dozen people visibly moves within a game-day. The research
 /// notes record which is which.
 #[derive(Reflect, Debug, Clone, PartialEq)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
 pub struct Tuning {
     /// Half-life of an emotion's intensity, in game-days (ALMA-style decay; Gebhard 2005,
     /// DOI 10.1145/1082473.1082478).
@@ -822,6 +832,7 @@ pub fn skill_level(traits: &crate::Personality, group: crate::defs::SkillGroup) 
 
 /// Where the society clock's time comes from.
 #[derive(Reflect, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ClockSource {
     /// The crate's own: each tick advances `now_days` by `tick_secs / seconds_per_day`.
     #[default]
@@ -845,6 +856,7 @@ pub struct HostClock {
 
 /// Who moves a person's `Transform` toward its [`Destination`](crate::Destination).
 #[derive(Reflect, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Locomotion {
     /// The crate's own: every person with a `Destination` is walked at
     /// [`Tuning::walk_speed`](crate::Tuning) metres per real second, straight at the target.
@@ -859,6 +871,13 @@ pub enum Locomotion {
 
 /// Global settings of the society. Insert before adding [`SocietyCorePlugin`] to override defaults.
 #[derive(Resource, Reflect, Debug, Clone)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+#[reflect(Resource, Default)]
+#[cfg_attr(feature = "serde", reflect(Serialize, Deserialize))]
 pub struct SocietySettings {
     /// Seed of the one [`SocietyRng`] stream.
     pub seed: u64,
@@ -987,6 +1006,7 @@ pub struct NextPersonId(pub u32);
 
 /// Stable, deterministic id of a person, assigned in spawn order.
 #[derive(Component, Reflect, Debug, Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[reflect(Component)]
 pub struct PersonId(pub u32);
 
 /// The host's own stable identity for a person, written by the host before a save is taken.
@@ -1028,11 +1048,13 @@ pub struct PlaceKey(pub u64);
     Transform,
     GlobalTransform
 )]
+#[reflect(Component)]
 pub struct Person;
 
 /// Marker: this person chooses its own activities. A player-controlled person is a [`Person`]
 /// without this marker.
 #[derive(Component, Reflect, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[reflect(Component)]
 pub struct Autonomous;
 
 /// Marker: this person is out of its daily life for now — posted on a wall, sheltering indoors, away on
@@ -1111,6 +1133,7 @@ pub struct AwaySince(pub f64);
 
 /// The home of a person, used by the `Home` activity target.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Eq)]
+#[reflect(Component)]
 pub struct Home(pub Entity);
 
 /// The places bound to one person by name, for `ActivityTarget::Bound`.
@@ -1154,6 +1177,7 @@ impl BoundPlaces {
 
 /// A place people can go to. `capacity` limits how many persons may be doing an activity there.
 #[derive(Component, Reflect, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[reflect(Component)]
 pub struct Place {
     /// Maximum number of persons whose activity targets this place at once.
     pub capacity: u32,
@@ -1161,6 +1185,7 @@ pub struct Place {
 
 /// Tags that let activities find a place (`ActivityTarget::Place(tag)`).
 #[derive(Component, Reflect, Debug, Clone, Default, PartialEq, Eq)]
+#[reflect(Component)]
 pub struct PlaceTags(pub Vec<String>);
 
 /// Persons in spawn order, with lookup by id. Maintained by the add and remove observers only.
@@ -1186,7 +1211,12 @@ pub struct Perception {
     pub contact: Vec<Vec<u32>>,
 }
 
-/// System sets of one society tick, chained in this order inside `FixedUpdate`.
+/// Every system set the crate adds: the ones of one society tick, chained in the order below inside `FixedUpdate`,
+/// and the ones that sit beside them.
+///
+/// [`Clock`](Self::Clock) to [`Rules`](Self::Rules) are the tick. [`Report`](Self::Report) runs between `Interact` and
+/// `Rules` on every fixed step, [`Motion`](Self::Motion) and [`Apply`](Self::Apply) after `Rules` on every fixed step,
+/// [`Setup`](Self::Setup) once in `Startup` and [`Dialogue`](Self::Dialogue) in `Update`.
 #[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum SocietySystems {
     /// Advances the clock. Runs every fixed step.
@@ -1205,6 +1235,16 @@ pub enum SocietySystems {
     Relate,
     /// Triggers and scripted effects.
     Rules,
+    /// Startup: building the society's state and warning about definitions that cannot work.
+    Setup,
+    /// Deeds and interactions reported to the triggers, between `Interact` and `Rules`, on every fixed step.
+    Report,
+    /// Everything that moves a person after the rules, on every fixed step: the walk, steering, obstacles.
+    Motion,
+    /// The one application point for script writes, after the rules have run.
+    Apply,
+    /// The dialogue plugin's systems, in `Update`.
+    Dialogue,
 }
 
 /// Run condition: true on fixed steps in which a society tick is due.
@@ -1550,7 +1590,17 @@ impl Plugin for SocietyCorePlugin {
             .add_message::<crate::script::ScriptError>()
             .add_observer(on_person_added)
             .add_observer(on_person_removed)
-            .add_systems(Startup, setup_society)
+            .add_systems(Startup, setup_society.in_set(SocietySystems::Setup))
+            .configure_sets(
+                FixedUpdate,
+                SocietySystems::Report
+                    .after(SocietySystems::Interact)
+                    .before(SocietySystems::Rules),
+            )
+            .configure_sets(
+                FixedUpdate,
+                (SocietySystems::Motion, SocietySystems::Apply).after(SocietySystems::Rules),
+            )
             .configure_sets(
                 FixedUpdate,
                 (
@@ -1594,7 +1644,7 @@ impl Plugin for SocietyCorePlugin {
             .add_systems(
                 FixedUpdate,
                 apply_script_actions
-                    .after(SocietySystems::Rules)
+                    .in_set(SocietySystems::Apply)
                     .run_if(society_tick_due),
             );
     }

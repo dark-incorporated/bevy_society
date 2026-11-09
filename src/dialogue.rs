@@ -15,7 +15,7 @@ use bevy_speech_bubbles::{
 };
 
 use crate::core::{
-    PendingActions, Person, PersonId, PersonIndex, SocietyClock, SocietySettings,
+    PendingActions, Person, PersonId, PersonIndex, SocietyClock, SocietySettings, SocietySystems,
     push_script_actions, require_core,
 };
 use crate::defs::{SocietyDefs, TriggerKind};
@@ -68,11 +68,12 @@ impl Plugin for DialoguePlugin {
                     finish_conversations,
                     forward_barks,
                 )
-                    .chain(),
+                    .chain()
+                    .in_set(SocietySystems::Dialogue),
             )
             .add_systems(
                 Update,
-                check_references.run_if(
+                check_references.in_set(SocietySystems::Dialogue).run_if(
                     resource_changed::<SocietyDefs>.or_eager(resource_changed::<DialogueScript>),
                 ),
             );

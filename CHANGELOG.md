@@ -4,6 +4,12 @@ All notable changes to bevy_society. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+Meets the family's machine plate (`dark-incorporated/.github/docs/STYLE.md`):
+
+- Every system is in `SocietySystems`: new variants `Setup` (`Startup`), `Report` (between `Interact` and `Rules`), `Motion` and `Apply` (after `Rules`; the walk, steering, obstacles and script writes) and `Dialogue` (`Update`). They carry the ordering the systems had, and no run condition they did not have.
+- `SocietySettings` and `SocialFieldSettings` carry `reflect(Resource, Default)` and, with `serde`, serde derives with `#[serde(default)]` and `reflect(Serialize, Deserialize)`; the `serde` feature forwards to `bevy_stigmergy`'s. Every public component reflects as a component (`ReflectComponent` was missing on `Person`, `Ties`, `Mood`, `Needs`, `Memories`, `Status`, `Stock`, `Opinions`, `Knowledge` and the others), and `Chronotype` is registered.
+- `tests/machine_plate.rs`.
+
 ## [0.9.0] - 2026-10-31
 
 ### Added

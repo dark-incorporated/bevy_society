@@ -21,8 +21,8 @@ fields = ["dep:bevy_stigmergy"]
 dialogue = ["dep:bevy_speech_bubbles"]
 # Save and restore the whole society: `capture`/`restore` and the `SocietySave` types. `serde` is a
 # plain dependency (it parses the definitions file), so the feature only turns the derives and the
-# `src/save.rs` module on.
-serde = []
+# `src/save.rs` module on, and forwards to `bevy_stigmergy`'s own `serde` so `SocialFieldSettings` can be saved.
+serde = ["bevy_stigmergy?/serde"]
 
 [dependencies]
 bevy = { version = "0.20.0", default-features = false, features = ["bevy_log", "std"] }  # https://github.com/bevyengine/bevy — the engine
@@ -64,7 +64,7 @@ path = "examples/village.rs"
 required-features = ["dialogue"]
 
 [dev-dependencies]
-bevy = { version = "0.20.0" }                                                            # full umbrella, examples/tests only
+bevy = { version = "0.20.0", features = ["debug"] }                                          # full umbrella, examples/tests only; `debug` gives systems their full names for tests/machine_plate.rs
 bevy_fairy = { git = "https://github.com/dark-incorporated/bevy_fairy", rev = "04d120e729affdac4cf592b8894c71ff1b8e031e", default-features = false, features = ["plugin"] }  # https://github.com/dark-incorporated/bevy_fairy — the agentic debugger in the village example
 serde_json = "1"                                                                         # https://github.com/serde-rs/json — the example's debug-command payloads
 

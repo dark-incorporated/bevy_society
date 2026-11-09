@@ -20,7 +20,13 @@ use crate::{
 
 /// Where the fields sit in the world and how they behave. Changing it rebuilds the fields empty.
 #[derive(Resource, Reflect, Debug, Clone, PartialEq)]
-#[reflect(Resource)]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(default)
+)]
+#[reflect(Resource, Default)]
+#[cfg_attr(feature = "serde", reflect(Serialize, Deserialize))]
 pub struct SocialFieldSettings {
     /// The world↔cell mapping: where the grid starts, how wide a cell is, and how many cells.
     pub frame: CellFrame,

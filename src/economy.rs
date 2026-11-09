@@ -45,6 +45,7 @@ use crate::defs::GoodId;
 /// treated as holding nothing and is given one at spawn by
 /// [`size_person_state`](crate::size_person_state).
 #[derive(Component, Debug, Clone, Default, PartialEq, Reflect)]
+#[reflect(Component)]
 pub struct Stock(pub Vec<f32>);
 
 impl Stock {

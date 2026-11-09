@@ -2,6 +2,7 @@
 //! run on them; the systems that call these live in `MindPlugin`.
 
 use bevy::ecs::component::Component;
+use bevy::ecs::reflect::ReflectComponent;
 use bevy::reflect::Reflect;
 use blueprint_rng::DetRng;
 use serde::{Deserialize, Serialize};
@@ -56,6 +57,7 @@ impl Trait {
 /// The five traits, each in `[0, 1]`; default 0.5 on every trait.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Reflect)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[reflect(Component)]
 pub struct Personality {
     /// Openness to experience, in `[0, 1]`.
     pub openness: f32,
@@ -146,6 +148,7 @@ impl Personality {
 /// offset `0` and is exactly the person the crate had before this component existed.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Reflect)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[reflect(Component)]
 pub struct Chronotype(pub f32);
 
 impl Chronotype {
@@ -186,6 +189,7 @@ impl Chronotype {
 /// implements).
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Reflect)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[reflect(Component)]
 pub struct Mood {
     /// Pleasure (valence).
     pub pleasure: f32,
@@ -361,6 +365,7 @@ pub struct ActiveEmotion {
 
 /// The emotions a person currently feels.
 #[derive(Component, Clone, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component)]
 pub struct Emotions(pub Vec<ActiveEmotion>);
 
 impl Emotions {
@@ -456,6 +461,7 @@ impl Emotions {
 /// Need levels, indexed by `NeedId`. Level 1 is satisfied, 0 is desperate.
 #[derive(Component, Clone, Debug, Default, PartialEq, Reflect)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[reflect(Component)]
 pub struct Needs(pub Vec<f32>);
 
 impl Needs {
@@ -484,6 +490,7 @@ impl Needs {
 /// a value the host never wrote is `0.0`.
 #[derive(Component, Clone, Debug, Default, PartialEq, Reflect)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[reflect(Component)]
 pub struct Signals(pub Vec<f32>);
 
 impl Signals {
@@ -581,6 +588,7 @@ pub struct Memory {
 /// Recency here is measured from **creation**, where Park et al. measure from the last retrieval —
 /// a documented departure, because a society's memories are not replayed.
 #[derive(Component, Clone, Debug, Default, PartialEq, Reflect)]
+#[reflect(Component)]
 pub struct Memories {
     /// The memories, in the order recorded.
     pub entries: Vec<Memory>,
@@ -691,6 +699,7 @@ pub struct MindPlugin;
 impl Plugin for MindPlugin {
     fn build(&self, app: &mut App) {
         app.register_type::<Personality>()
+            .register_type::<Chronotype>()
             .register_type::<Mood>()
             .register_type::<MoodRates>()
             .register_type::<EmotionKind>()

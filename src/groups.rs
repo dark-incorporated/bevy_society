@@ -2,6 +2,7 @@
 
 use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
+use bevy::ecs::reflect::ReflectComponent;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::prelude::{App, FixedUpdate, Plugin, Query, Res, ResMut};
@@ -21,6 +22,7 @@ pub const STANDING_FAMILIARITY: f32 = 0.2;
 /// The factions a person belongs to, sorted by `FactionId` (plan D6).
 #[derive(Component, Debug, Clone, Default, PartialEq, Reflect)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[reflect(Component)]
 pub struct Memberships(pub Vec<FactionId>);
 
 impl Memberships {
@@ -79,6 +81,7 @@ pub(crate) fn shared_faction_bias(
 /// DOI 10.5465/19416520802211628, on status as conferred respect; Berger et al. 1972, DOI 10.2307/2093465.
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Reflect)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[reflect(Component)]
 pub struct Status {
     /// Mean respect received, over those who know this person well enough.
     pub standing: f32,

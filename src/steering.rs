@@ -127,7 +127,7 @@ impl Plugin for SteeringPlugin {
                 FixedUpdate,
                 (steer_movers, push_out_of_obstacles)
                     .chain()
-                    .after(SocietySystems::Rules),
+                    .in_set(SocietySystems::Motion),
             );
     }
 

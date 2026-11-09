@@ -8,6 +8,7 @@ use bevy::ecs::component::Component;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::message::MessageReader;
 use bevy::ecs::query::QueryData;
+use bevy::ecs::reflect::ReflectComponent;
 use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Query, Res, ResMut};
 use bevy::log::error;
@@ -106,6 +107,7 @@ impl Opinion {
 /// A person's opinions, indexed by `TopicId` (plan D5). Sized to the defs by `size_person_state`.
 #[derive(Component, Debug, Clone, Default, PartialEq, Reflect)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[reflect(Component)]
 pub struct Opinions(pub Vec<Opinion>);
 
 impl Opinions {
@@ -142,6 +144,7 @@ pub struct Known {
 /// Everything a person knows about rumors, sorted by `RumorId` (plan D5).
 #[derive(Component, Debug, Clone, Default, PartialEq, Reflect)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[reflect(Component)]
 pub struct Knowledge(pub Vec<Known>);
 
 impl Knowledge {

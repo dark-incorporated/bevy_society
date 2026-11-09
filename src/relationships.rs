@@ -289,6 +289,7 @@ impl Tie {
 
 /// A person's outgoing ties, sorted by `target.to_bits()` with at most one entry per target.
 #[derive(Component, Debug, Clone, Default, PartialEq, Reflect)]
+#[reflect(Component)]
 pub struct Ties(pub Vec<Tie>);
 
 impl Ties {

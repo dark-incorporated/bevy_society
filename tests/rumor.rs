@@ -1,7 +1,7 @@
 //! Rumors and what a person knows of them (plan D5): planting, learning, and the death of a rumor
 //! with its subject.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Knowledge, PlantRumor, RumorBook, RumorId, SocietyDefs, SocietySettings};

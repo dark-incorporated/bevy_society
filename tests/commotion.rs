@@ -8,7 +8,7 @@
 //! Sanctuary needs the opposite: a `gawk` activity where townspeople drift toward trouble, and its
 //! troubles are resolved by the game, so the host must be able to raise commotion at a point.
 
-mod common;
+use crate::common;
 
 use bevy::math::Vec2;
 use bevy::prelude::*;

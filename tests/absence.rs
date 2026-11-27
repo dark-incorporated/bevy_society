@@ -5,7 +5,7 @@
 //! is a `PersonReturned` event with a reunion lift. The mechanism is separation distress as the mark of an
 //! attachment bond (Hazan & Shaver 1987, DOI `10.1037/0022-3514.52.3.511`); the numbers are design defaults.
 
-mod common;
+use crate::common;
 
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;

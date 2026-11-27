@@ -9,7 +9,7 @@
 //! feeling positive about a person who doesn't reciprocate this feeling is unbalanced" (Heider 1946, via
 //! Schweighofer & Schweitzer, DOI `10.18564/jasss.5323`, in the corpus). The crate implemented the
 //! triadic half (`balance_triads`) and not the dyadic half; `balance_dyads` is that half.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{PersonIndex, SocietySettings, TieLabel, Ties, Tuning};

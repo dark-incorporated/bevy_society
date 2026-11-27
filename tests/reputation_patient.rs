@@ -12,7 +12,7 @@
 //! These tests pin the mechanism at the tie, through a host-reported deed — the path a host uses for
 //! everything the society cannot see. `tests/report_deed.rs` already pins the witness side.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Opinion, Opinions, ReportDeed, SocietyDefs, Tie, Ties, Tuning};

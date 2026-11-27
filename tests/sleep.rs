@@ -13,7 +13,7 @@
 //! This file pins the property a host is buying: **a person that starts a night at home is asleep for
 //! the night**, and one that must walk first either gets there and sleeps or never sleeps — it does not
 //! wake after four hours and start over.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{ActivityEnded, Autonomous, Home, Person, Place, PlaceTags, SocietyDefs};

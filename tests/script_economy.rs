@@ -9,7 +9,7 @@
 //! it woke on and acts on the next.
 //!
 //! `tests/economy.rs` owns the price *model*; this file owns the bridge from the world to a script.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

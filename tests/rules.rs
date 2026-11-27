@@ -1,7 +1,7 @@
 //! Triggers and scripts (plan D8): `once`, cooldowns, script errors, the operation limit, snapshot
 //! isolation and rumor reach.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

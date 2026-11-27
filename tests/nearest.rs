@@ -16,7 +16,7 @@
 //! Nearest is the right tie-break for a `Place`: the destination does not move, so there is nothing to
 //! randomise for variety. `Person` targets keep the uniform pull — chatting with whichever neighbour comes
 //! up is not a defect.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Doing, DoingTarget, Home, Person, Place, PlaceTags, SocietyDefs};

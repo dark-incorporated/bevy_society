@@ -28,7 +28,7 @@
 //! Every one below the neutral 0.5, so the trust term subtracts on every acceptance draw and roughly **47% of
 //! interactions are refused**. A village where nobody's trust ever recovers does not have a trust model; it has
 //! a decay.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

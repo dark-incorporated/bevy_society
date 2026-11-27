@@ -5,7 +5,7 @@
 //! 100 ticks after a restore are the 100 ticks that would have followed without one — is a
 //! determinism claim about the same society, so the two must measure with one instrument.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::SocietyClock;

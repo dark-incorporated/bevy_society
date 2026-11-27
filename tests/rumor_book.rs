@@ -27,7 +27,7 @@
 //! skips it in debug and CI runs it with `--release`, where it takes about 36 s.
 #![cfg(not(debug_assertions))]
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Home, Knowledge, Place, PlaceTags, RumorBook, SocietyDefs};

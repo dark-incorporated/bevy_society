@@ -25,8 +25,6 @@
 //! | of which `sleep` | **14.7%** — against the 33.3% one 8-hour sleep a day allows |
 //!
 //! A villager spends most of its life walking to things too short to justify the trip.
-mod common;
-
 use bevy_society::{Signal, SocietyDefs};
 
 /// The walking distance per tick at the scenario day length, and the village's diagonal.

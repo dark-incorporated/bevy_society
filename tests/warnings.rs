@@ -4,7 +4,7 @@
 //!
 //! The `tracing` subscriber is **process-global and settable once**, so a test binary may build only
 //! one capturing app. Both warnings are therefore asserted from a single run.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{SocietyDefs, SocietySettings};

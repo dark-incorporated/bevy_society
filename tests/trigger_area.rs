@@ -1,7 +1,7 @@
 //! A trigger with an `area` fires only for an actor standing inside it, and an event that binds no
 //! actor cannot carry one.
 
-mod common;
+use crate::common;
 
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;

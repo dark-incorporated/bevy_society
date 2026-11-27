@@ -3,7 +3,7 @@
 //! A `Place` target is the nearest tied place, so a person whose nearest tavern cannot be reached chose it
 //! again the tick its walk ended. With a memory the next choice is the next-nearest place.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

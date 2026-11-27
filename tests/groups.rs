@@ -1,6 +1,6 @@
 //! Groups and status (plan D6): conferred standing and per-faction statistics.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{FactionStats, SocietyClock, SocietyDefs, SocietySettings, Status, Ties};

@@ -5,7 +5,7 @@
 //! the game names**, and then spread person to person. And the belief system needs to know *who told* a
 //! listener, because what a listener makes of a rumor depends on the teller.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

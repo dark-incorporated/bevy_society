@@ -9,7 +9,7 @@
 //! 3. a body clock does not shift the week: a person twelve hours behind starts nothing on a rest day either;
 //! 4. `ctx.weekday()` in a script gives the same schedule as the curve;
 //! 5. a `Days` curve on the wrong input, or a window outside the week, is refused at load, naming the activity.
-mod common;
+use crate::common;
 
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;

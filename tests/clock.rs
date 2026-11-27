@@ -8,7 +8,7 @@
 //! a **fractional** `Hour(5.5)` must fire, so the crossing arithmetic is exact rather than a whole-hour
 //! walk.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

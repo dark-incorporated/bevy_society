@@ -11,7 +11,7 @@
 //! So a `Place` activity overruns. This test pins the contract with a need that **cannot saturate** — a
 //! `satisfies` rate low enough that the payout is a direct read of elapsed ticks — and a person who is
 //! moved out of range mid-activity, which is what steering does to a standing villager.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{ActivityEnded, Autonomous, Home, Place, PlaceTags, SocietyDefs};

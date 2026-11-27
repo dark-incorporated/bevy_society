@@ -14,8 +14,6 @@
 //!
 //! These tests read the same file the harness does, so a spec that loses a key, or a harness that stops
 //! reading it, fails here.
-mod common;
-
 use bevy_society::{DefsFile, SocietyDefs};
 
 /// The spec reader's rules, restated: the file's `settings:` block for `name`, in `{ key: value }` form.

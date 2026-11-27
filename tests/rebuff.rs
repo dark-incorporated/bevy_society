@@ -5,7 +5,7 @@
 //! memory a person turned down by the nearest neighbour asks the nearest neighbour again at the next
 //! decision, because nothing in the decision remembers who said no.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, InteractionResolved, SocietyDefs};

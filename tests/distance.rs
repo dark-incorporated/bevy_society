@@ -13,7 +13,7 @@
 //! So today a `Place` activity cannot price its walk at all, and the definitions file gives no warning: a
 //! host who writes the obvious thing silently loses the activity. `docs/loop/needs-decision/` records this
 //! as the blocker for pricing travel.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Home, Person, Place, PlaceTags, SocietyDefs};

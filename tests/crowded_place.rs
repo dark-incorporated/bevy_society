@@ -19,7 +19,7 @@
 //! the nearest — so the defect was the deletion, and this file pins its removal.
 //!
 //! `capacity: 0` stays a prohibition: a place that seats nobody is closed, not full.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

@@ -18,7 +18,7 @@
 //! `determinism.rs` uses, so the two claims are measured with one ruler.
 #![cfg(feature = "serde")]
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

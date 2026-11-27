@@ -1,7 +1,7 @@
 //! **Fast-forward**: running a society a number of days in one call gives the society a live app
 //! has after the same ticks, and refuses the cases it cannot advance.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy::time::Fixed;

@@ -2,7 +2,7 @@
 //! a good satisfies: the activity that consumes the good scores by whether there is any to consume, and the one that
 //! produces it by whether the shelf is bare. Without it nothing in a pack can close the loop from "my larder is
 //! empty" to "make bread", and production runs on the clock alone (`docs/loop/runs/2026-10-30-28/`).
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Doing, Home, Place, PlaceTags, SocietyDefs, Stock};

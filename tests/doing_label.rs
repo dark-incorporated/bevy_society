@@ -8,7 +8,7 @@
 //! `Doing::label` owns the convention — `"travelling:<activity>"` before arrival, the bare name after — so a
 //! HUD, a log or a script does not have to rediscover it. The evidence harness had invented exactly this
 //! privately before the helper existed, which is the argument for putting it on the component.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

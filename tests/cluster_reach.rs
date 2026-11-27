@@ -28,7 +28,7 @@
 //! So the crate can see the two groups and cannot exchange between them, because it resolves exchanges on
 //! arrival rather than on contact. This file pins the measurement so the scenario cannot be marked `measured`
 //! on the strength of a number nobody checked, and so the next attempt starts from the cause.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

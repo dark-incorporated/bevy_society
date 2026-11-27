@@ -4,7 +4,7 @@
 //! person with a grievance insults the same target the moment each insult ends. With a refractory period
 //! the person does not choose another harmful activity against that target until it is over.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, InteractionResolved, Memories, Memory, MemoryKind, SocietyDefs};

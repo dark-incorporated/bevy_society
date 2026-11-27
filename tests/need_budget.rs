@@ -13,8 +13,6 @@
 //! other need falls too: the mean of all four goes 0.127 → 0.118. The village is over-subscribed —
 //! 24 people, four places, one evening — so raising one supply only crowds out another. The rate change
 //! is reverted and the crate now **names** the imbalance instead of guessing at a number for it.
-mod common;
-
 use bevy_society::{DefsFile, SocietyDefs};
 
 #[test]

@@ -1,7 +1,7 @@
 //! Mind: emotion half-life, mood lift and return, and needs decay over simulated time.
 #![allow(clippy::unwrap_used)]
 
-mod common;
+use crate::common;
 
 use bevy::ecs::name::Name;
 use bevy::math::Vec2;

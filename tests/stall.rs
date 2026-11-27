@@ -4,7 +4,7 @@
 //! reach never ends. `Tuning::stall_timeout_hours` ends it by *lack of progress* rather than total time:
 //! a walker who closes on the target, however slowly, is never cut.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

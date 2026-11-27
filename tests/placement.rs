@@ -1,7 +1,7 @@
 //! **Authored placement** (issue #41): a RON list of persons with homes, workplaces, factions and
 //! ties round-trips, spawns, and gives the same day-1 positions for the same seed.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{BoundPlaces, DefsError, Home, Memberships, PlacementFile, SocietyDefs, Ties};

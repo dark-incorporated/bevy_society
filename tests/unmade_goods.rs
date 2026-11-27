@@ -10,7 +10,7 @@
 //! alone had a village that could never hold a loaf, silently, for as long as the crate has had goods.
 //!
 //! The observable is the warning line itself, as in `tests/unreachable_places.rs`: it is the whole feature.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::SocietyDefs;

@@ -1,6 +1,6 @@
 //! Relationship dynamics (plan D4): familiarity, mere exposure, balance, capacity and labels.
 
-mod common;
+use crate::common;
 
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;

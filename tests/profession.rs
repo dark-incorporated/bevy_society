@@ -4,7 +4,7 @@
 //! a miller and a weaver were the same person in a different colour.
 //!
 //! This file holds the two claims the mechanic makes.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

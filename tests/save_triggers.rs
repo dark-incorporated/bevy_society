@@ -5,7 +5,7 @@
 //! well, because an editor saves an edited defs file and the game loads the old save into it.
 #![cfg(feature = "serde")]
 
-mod common;
+use crate::common;
 
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;

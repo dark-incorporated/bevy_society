@@ -5,7 +5,7 @@
 //! pack's village (24 people, seed 99, `docs/loop/runs/2026-10-30-27/research.md`): nobody held bread for the first
 //! 22 game-hours, so the second game-day had 38.7 % of its person-ticks with `food` below 0.05 against 1-11 % from the
 //! third day on.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{DefsFile, Needs, Person, SocietyDefs, SocietySettings, Stock, Tuning};

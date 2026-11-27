@@ -1,6 +1,6 @@
 //! Core: spawn-order ids, index maintenance, despawn cleanup, the tick gate and the clock.
 
-mod common;
+use crate::common;
 
 use bevy::app::FixedUpdate;
 use bevy::ecs::entity::Entity;

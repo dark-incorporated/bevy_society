@@ -1,7 +1,7 @@
 //! **A rank that follows a need.** `ActivityDef::urgent` raises an activity's rank while one need is low, so a hungry
 //! person's meal is in a tier above everything a fed person would weigh against it (Maslow's prepotency, the Sims'
 //! need buckets, Dill's ranks): `docs/loop/runs/2026-10-30-29/`.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

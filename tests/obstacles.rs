@@ -13,7 +13,7 @@
 //! out to. `bevy_orca` already takes hard wall half-planes, so nothing new is needed in the solver.
 #![cfg(feature = "steering")]
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Obstacle, Person, SocialMover, SocietyDefs};

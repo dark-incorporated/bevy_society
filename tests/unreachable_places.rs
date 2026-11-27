@@ -10,7 +10,7 @@
 //! able to reach your own tavern are different things.
 //!
 //! The observable is the warning line itself. It is the whole feature: a host reads it and changes one number.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Home, Place, PlaceTags, SocietyDefs, SocietySettings};

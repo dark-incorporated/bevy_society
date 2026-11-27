@@ -17,7 +17,7 @@
 //! | work | `Place` | 64 | 6 | **53** |
 //!
 //! and 89% of `Place`/`Home` activities never arrived at all (26 arrivals against 228 starts).
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Doing, Home, Place, PlaceTags, SocietyDefs};

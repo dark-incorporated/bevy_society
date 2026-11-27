@@ -3,7 +3,7 @@
 //! `DecisionTrace` exists because [`Doing`](bevy_society::Doing) says *what* a person is doing and
 //! nothing said *what else it was weighing, or by how much*. Game AI Pro 3 ch. 6 states the rule this
 //! test enforces: recording must have "no impact on the outcome of simulating objects".
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, DecisionTrace, Home, Place, PlaceTags, SocietyDefs};

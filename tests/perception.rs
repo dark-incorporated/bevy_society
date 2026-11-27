@@ -8,7 +8,7 @@
 //!
 //! That identity is what this file pins. It is not a tolerance test: a neighbour set that differs by one
 //! person changes the society, so the comparison is exact on contents *and* order.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Perception, Person, SocietyDefs};

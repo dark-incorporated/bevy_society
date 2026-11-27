@@ -12,7 +12,7 @@
 //!
 //! One test, not two: `tracing` allows a single global subscriber per process, and a second test in this binary
 //! would read an empty capture and pass for the wrong reason.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Home, Place, PlaceTags, SocietyDefs, SocietySettings};

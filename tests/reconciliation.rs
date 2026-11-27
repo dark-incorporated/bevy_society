@@ -9,7 +9,7 @@
 //! That identity is the thing worth pinning: it is arithmetic over the two counters, it holds for any dynamics,
 //! and it is what makes the ratio meaningful. Measured on `village-evening` (24 people, 17 game-days, seed 7):
 //! **272 formed, 188 ended, 84 standing** — 42 undirected rival pairs, which is what `rivals` reports.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

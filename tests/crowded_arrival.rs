@@ -13,7 +13,7 @@
 //! shared gathering place interacting, and four attempts to reproduce it end to end produced identical numbers
 //! with and without the feature. A gate test that cannot pass with the gate disabled is worth more than an
 //! end-to-end test that passes either way.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

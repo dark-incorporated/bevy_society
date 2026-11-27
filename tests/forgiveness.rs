@@ -4,7 +4,7 @@
 //! 2017, DOI 10.1111/bjso.12173). `ctx.grudge` is what the starter pack's `snub` reads, so this is the number a
 //! victim's next insult is chosen on.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Memories, Memory, MemoryKind, PersonId, SocietyDefs, Ties, test_trigger};

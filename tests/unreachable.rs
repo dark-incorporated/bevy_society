@@ -19,7 +19,7 @@
 //! The `tracing` subscriber is **process-global and settable once** — the constraint `tests/warnings.rs`
 //! documents — so this binary builds **one** capturing app and asserts both the warning and its absence
 //! from the same run, by choosing the settings that separate them.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Home, Place, PlaceTags, SocietyDefs, SocietySettings};

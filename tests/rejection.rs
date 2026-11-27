@@ -11,7 +11,7 @@
 //! baseline is near zero — so pleasure is pulled *down* every tick and can only ever return to zero.
 #![cfg(feature = "dialogue")]
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Home, InteractionResolved, Person, Place, PlaceTags, SocietyDefs};

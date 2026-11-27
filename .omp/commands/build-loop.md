@@ -286,8 +286,8 @@ recording of the GIF above it when it shows different objects. Before you push a
 3. **Media you cannot regenerate here is logged, not left lying.** With no GPU or display on this machine, name
    the stale file and its path in the report and change its caption to what it still shows.
 4. **The quick-start block is the crate's doctest.** `tests/readme.rs` asserts the README block equals the
-   `src/lib.rs` doctest byte for byte; change both together, then run `cargo test --release --test readme` and
-   `--test guide_blocks`. `src/lib.rs` also compiles the whole README (`struct ReadmeDoctests`), so a block
+   `src/lib.rs` doctest byte for byte; change both together, then run `cargo test --release --test all readme::` and
+   `--test all guide_blocks::`. `src/lib.rs` also compiles the whole README (`struct ReadmeDoctests`), so a block
    there must compile under `cargo test --doc`.
 
 ## 8. Log

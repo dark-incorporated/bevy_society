@@ -5,7 +5,7 @@
 //! only once that person's need is back above `below + 0.05`, so a level hovering at the line does
 //! not fire every tick.
 
-mod common;
+use crate::common;
 
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;

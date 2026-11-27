@@ -13,8 +13,6 @@
 //! The weight's own recency term is what the tie-break should honour: the rumour heard most recently is
 //! the one worth telling. Ties on weight now go to the **later** `heard_day`, and only a tie there falls
 //! back to the lower id so the result stays deterministic.
-mod common;
-
 use bevy_society::{Knowledge, Known, RumorId};
 
 fn known(rumor: u32, belief: f32, heard_day: f32) -> Known {

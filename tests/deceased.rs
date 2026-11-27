@@ -9,7 +9,7 @@
 //! (DOI `10.1371/journal.pmed.1000121`) key prolonged grief disorder to the loss of a **close
 //! relationship**, not to any death.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

@@ -1,6 +1,6 @@
 //! A short `seconds_per_day` makes every activity shorter than a tick, which degenerates the
 //! society silently. `BehaviorPlugin` warns at startup; these tests pin that it does.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{SocietyDefs, SocietySettings};

@@ -16,7 +16,7 @@
 //! **intercept**, which the crate now has. What neither the paper nor the crate asks for is silence: a
 //! pleasant conversation is an *appraisal*, and a pack that gives it no emotion is not modelling a flat
 //! affect system, it is declining to model one.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

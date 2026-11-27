@@ -15,7 +15,7 @@
 //! So the band is on the low end only. The friend and rival bars keep a single line, because a witnessed
 //! deed that moves affinity by 0.01 in one tick *did* change the relationship and the host should hear
 //! about it. The low end had no such events: familiarity merely decayed through the bar.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

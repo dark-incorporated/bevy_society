@@ -3,7 +3,7 @@
 //! Each test drives a real app for real ticks and asserts on the messages the society wrote, so a
 //! system that silently does nothing fails here rather than looking plausible in a plot.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

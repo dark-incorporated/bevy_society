@@ -8,7 +8,7 @@
 //!
 //! The scenario has been `status: pending` since it was written and the evidence harness does not
 //! implement it at all. This is the observable as an assertion.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Home, Opinion, Opinions, Place, PlaceTags, SocietyDefs};

@@ -16,7 +16,7 @@
 //! Starvation growing with the number of *neighbours*, with every rate held fixed, is the signature:
 //! Dill's weight-based random draws over **options**, and an option is an action, not an
 //! action-target pair.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{ActivityStarted, Autonomous, Home, Place, PlaceTags, SocietyDefs};

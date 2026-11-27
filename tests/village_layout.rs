@@ -18,7 +18,7 @@
 //! Both are short of what they need, but by different amounts — which is precisely why the numbers must not be
 //! allowed to drift again. `tests/` cannot import `examples/`, so this file pins the literal values and the
 //! distance between them.
-mod common;
+use crate::common;
 
 use bevy_society::SocietyDefs;
 

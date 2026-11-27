@@ -2,7 +2,7 @@
 //! Social fields (plan D9): three millers standing together leave a presence field whose gradient
 //! points toward them, and at a cell they have reached they own the whole share.
 
-mod common;
+use crate::common;
 
 use bevy::math::{IVec2, Vec2};
 use bevy_society::{FieldInput, SocialFields, SocietyClock, SocietyDefs};

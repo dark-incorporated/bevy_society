@@ -19,7 +19,7 @@
 //! The crate has the negativity *gain* — anger from an insult is 0.5, joy from a compliment 0.3, and
 //! distress outweighs joy 3:1 by count — and no positivity *intercept* at all. This file pins the
 //! intercept.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Mood, Person, SocietyDefs};

@@ -16,8 +16,6 @@
 //!
 //! So the starter pack gains `play`: a `Person`-targeted leisure activity, modelled on `compliment`'s
 //! cost and reachability and sized to `fun`'s decay.
-mod common;
-
 use bevy_society::SocietyDefs;
 
 #[test]

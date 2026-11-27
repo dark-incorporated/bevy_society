@@ -7,7 +7,7 @@
 //!
 //! `EndActivity` is the sibling: cancel an activity a host has made impossible, without dormancy.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

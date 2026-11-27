@@ -15,7 +15,7 @@
 //! and, of the number of sources, citing Hess & Hagen: *"Hess and Hagen found an increase in **believability**
 //! with an increasing number of sources"* — believability, not magnitude. Information from many observers is
 //! believed more and moves each recipient less, which is what a per-witness dilution models.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Home, Person, Place, PlaceTags, SocietyDefs, Ties};

@@ -4,7 +4,7 @@
 //! with `version` set to 1 and every person's `stock` key removed, which is exactly what 0.3.0 wrote.
 #![cfg(feature = "serde")]
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

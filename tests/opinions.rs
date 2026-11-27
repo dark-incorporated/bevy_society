@@ -1,7 +1,7 @@
 //! Opinion dynamics (plan D5): conformity to a strong group mean, and the influence one accepted
 //! exchange has on both sides.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Opinion, Opinions, Personality, SocietyDefs, SocietySettings};

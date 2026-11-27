@@ -10,7 +10,7 @@
 //! the ordinary case and warning about it would be one warning per person for nothing. A binding to
 //! something that is not a `Place` **is** warned about, once per person and name.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

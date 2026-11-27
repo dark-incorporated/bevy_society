@@ -17,7 +17,7 @@
 //!    earlier attempt was reverted.
 //! 3. Once the listener knows, the pair stops speaking. Otherwise contact gossip becomes a per-tick metronome
 //!    and we have re-derived the failed rate by another route.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

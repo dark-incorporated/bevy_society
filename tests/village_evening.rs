@@ -15,7 +15,7 @@
 //! teller holds, and this village creates about **39 a day**, so a single planted rumour competes with all of
 //! them. This file asserts the condition the scenario claims and records the rate, so the flake is visible
 //! rather than assumed away.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

@@ -8,7 +8,7 @@
 //!    no offset goes at 22:00 exactly as the pack always had it;
 //! 3. a sleeper is not a target, a walk toward someone who falls asleep ends, and with the flag off both happen;
 //! 4. the offset survives a save and an authored placement, and a file from before it restores as no offset.
-mod common;
+use crate::common;
 
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;

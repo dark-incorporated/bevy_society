@@ -10,7 +10,7 @@
 //! `Step(0.5)` curve scores 0 at 0 and 1 at 1; `ctx.signal(actor, "x")` in a `Script` consideration
 //! sees a value the host wrote; and an undeclared signal is a load-time `UnknownId`, not a silent 0.
 
-mod common;
+use crate::common;
 
 use bevy::app::App;
 use bevy::math::Vec2;

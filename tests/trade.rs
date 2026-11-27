@@ -8,7 +8,7 @@
 //! `10.3386/w11678`): "once ... they have found that they would enjoy a **joint surplus**, the threats to
 //! disclaim the match are hollow". So a trade needs a surplus, and the surplus here is two stores valued by
 //! `1 / (1 + held)`.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

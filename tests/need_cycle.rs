@@ -28,7 +28,7 @@
 //! The observable assumed starvation that does not happen, so it was **restated** on 2026-12-06 to the
 //! property that is both true and worth checking — every need is re-met — and the scenario is `measured`
 //! for the first time since November.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Home, Needs, Place, PlaceTags, SocietyDefs};

@@ -1,7 +1,7 @@
 //! Steering (plan D10): ORCA-driven movement toward a `Destination`.
 #![cfg(feature = "steering")]
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Destination, Person, SocialMover, SocietyDefs, SocietySettings};

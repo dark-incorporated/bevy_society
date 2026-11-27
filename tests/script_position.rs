@@ -1,6 +1,6 @@
 //! `ctx.position` and `ctx.distance` read where persons stood at the tick start, on the society plane.
 
-mod common;
+use crate::common;
 
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;

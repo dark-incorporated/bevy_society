@@ -11,7 +11,7 @@
 //! | 1 000 | 88 | 78 |
 //! | 2 000 | 173 | 155 |
 //! | 4 000 | 386 | **344** |
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Home, Knowledge, Place, PlaceTags, SocietyDefs, SocietySettings};

@@ -1,5 +1,6 @@
 [package]
 name = "bevy_society"
+autotests = false
 version = "0.9.0"
 edition = "2024"
 rust-version = "1.97.1"
@@ -90,3 +91,6 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
+[[test]]
+name = "all"
+path = "tests/all.rs"

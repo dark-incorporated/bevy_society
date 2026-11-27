@@ -8,7 +8,7 @@
 //!
 //! `Locomotion::Builtin` is the default and is unchanged.
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

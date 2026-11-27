@@ -8,7 +8,7 @@
 //! The town-scale result is an evidence run (`eval.md`): it depends on the clock and the layout, and a unit test that
 //! depends on both would be pinning an emergent number. These tests pin the two halves of the mechanism instead, each
 //! against the clock-driven pair the starter pack had through 0.7.0, so a failure of the overlay cannot hide behind one of the pack.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

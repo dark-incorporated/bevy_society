@@ -14,7 +14,7 @@
 //! The cause is the mismatch in time scales: `travel_timeout_hours` is 20 at 64 s/day, which is
 //! **3 414 ticks**, while an 8-hour sleep is **1 365**. A person can walk toward its bed for two and a
 //! half times the length of the sleep itself, labelled asleep the whole way.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Doing, Home, Needs, Place, PlaceTags, SocietyDefs};

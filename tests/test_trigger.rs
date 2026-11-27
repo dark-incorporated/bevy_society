@@ -1,7 +1,7 @@
 //! `test_trigger` dry-runs one authored trigger against the society the last tick froze: it says
 //! whether the trigger would fire for given people and what it would write, and changes nothing.
 
-mod common;
+use crate::common;
 
 use bevy::ecs::message::Messages;
 use bevy::prelude::*;

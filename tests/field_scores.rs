@@ -11,7 +11,7 @@
 //! not in a crowd hiding it.
 #![cfg(feature = "fields")]
 
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{ActivityStarted, Autonomous, FieldInput, Person, SocietyDefs};

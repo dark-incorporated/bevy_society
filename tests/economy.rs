@@ -11,7 +11,7 @@
 //! So the test is run on two configurations of the same village: once with production matching consumption,
 //! once with the producer starved. The price is **read off the store**, so the fed village's price sits where
 //! its store does and the starved one's is dearer — a comparison between villages, not a climb within one.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{

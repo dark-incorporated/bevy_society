@@ -22,7 +22,7 @@
 
 #![cfg(not(debug_assertions))]
 
-mod common;
+use crate::common;
 
 use bevy_society::{PersonIndex, TieLabel, Ties};
 

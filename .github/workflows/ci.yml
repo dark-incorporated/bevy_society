@@ -21,6 +21,9 @@ jobs:
       - run: cargo clippy --all-targets --all-features -- -D warnings
       - run: cargo doc --no-deps --all-features
         env: { RUSTDOCFLAGS: "-D warnings" }
+      - name: Every test file is a module of tests/all.rs
+        run: |
+          for f in tests/*.rs; do s=$(basename "$f" .rs); [ "$s" = all ] || grep -qx "mod $s;" tests/all.rs || { echo "::error::$f is not a module of tests/all.rs (add \`mod $s;\`)"; exit 1; }; done
   build:
     name: build (standalone) + test
     needs: lint
@@ -45,10 +48,10 @@ jobs:
       # `tests/rumor_book.rs` is release-only: it lives in a village for twenty-two game-days with 200
       # people, which is 4 m 26 s in a debug build and 33 s optimised. It measures a performance
       # property, so an optimised build is also the only build where the measurement means anything.
-      - run: cargo test --release --test rumor_book
+      - run: "cargo test --release --test all rumor_book::"
       # Release-only like `rumor_book`: the friendship bound is a measurement over 60 people and 30
       # game-days, which is minutes in a debug build, and an optimised build is the only one where the
       # measurement means anything.
-      - run: cargo test --release --test friendship_bound
+      - run: "cargo test --release --test all friendship_bound::"
       # Examples need a font at run time, so building them is the check that fits in CI.
       - run: cargo build --examples

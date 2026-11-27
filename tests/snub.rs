@@ -17,7 +17,7 @@
 //!
 //! A refusal is not an injury. It should cost the snubber the same as any other refusal — `0.3`, the
 //! interaction's own weight — not the `0.7` of a deed that never happened.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Memories, Person, SocietyDefs};

@@ -17,7 +17,7 @@
 //! acceptance. So this test drives the deed the way the crate defines it, and asserts the part of the
 //! observable that is about the deed path: one violation per witnessing judge, and one rumor every
 //! witness knows.
-mod common;
+use crate::common;
 
 use bevy::prelude::*;
 use bevy_society::{Autonomous, Home, NormViolated, Place, PlaceTags, RumorBook, SocietyDefs};

@@ -81,6 +81,12 @@ dbg_macro = "deny"
 [package.metadata.docs.rs]
 all-features = true
 
+# **The crate under test is optimised** (rust-speed-audit 2026-11-26, M1 Max): its two slowest tests ran ~950 s each at
+# opt-level 0; at 1 the whole nextest run took 261 s against 859-1 047 s, the same 421 tests passing. Levels 2 and 3
+# measured no faster. Dependencies stay at opt-level 3 (below).
+[profile.dev]
+opt-level = 1
+
 [profile.dev.package."*"]
 opt-level = 3
 

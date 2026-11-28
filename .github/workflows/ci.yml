@@ -34,10 +34,10 @@ jobs:
       # Plain `cargo build` takes no dev-dependencies, so it compiles exactly the bevy features a
       # consumer gets; the full-umbrella dev-dependency would hide a hole in the trimmed list.
       - run: cargo build
+      # The no-default-features build is checked here; its tests are the default pass's, so they are not run a second time (761 s per job, rust-speed-audit 2026-11-28).
       - run: cargo build --no-default-features
       - uses: taiki-e/install-action@nextest
       - run: cargo nextest run --no-fail-fast
-      - run: cargo nextest run --no-default-features --no-fail-fast
       # The save feature's own tests: `capture`/`restore` and their derives are off by default, so
       # without this line nothing would compile them in CI.
       - run: cargo nextest run --features serde --no-fail-fast

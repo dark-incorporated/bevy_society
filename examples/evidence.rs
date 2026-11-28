@@ -2376,8 +2376,8 @@ impl WeekLedger {
             }
             agg.days += 1;
             agg.person_ticks += ticks * self.villagers as u64;
-            for kind in 0..WEEK_KINDS.len() {
-                agg.doing[kind] += self.doing.get(&(day, kind)).copied().unwrap_or(0);
+            for (kind, slot) in agg.doing.iter_mut().enumerate().take(WEEK_KINDS.len()) {
+                *slot += self.doing.get(&(day, kind)).copied().unwrap_or(0);
             }
             for (slot, n) in self
                 .exchanges
@@ -2411,8 +2411,8 @@ impl WeekLedger {
         let ticks = agg.person_ticks.max(1) as f64;
         let villager_days = (agg.days as usize * self.villagers).max(1) as f64;
         let mut row = format!("{label:<10} {:>4}", agg.days);
-        for kind in 0..WEEK_KINDS.len() {
-            let _ = write!(row, " {:>6.1}", 100.0 * agg.doing[kind] as f64 / ticks);
+        for &n in agg.doing.iter().take(WEEK_KINDS.len()) {
+            let _ = write!(row, " {:>6.1}", 100.0 * n as f64 / ticks);
         }
         let approaches = agg.exchanges[0].max(1) as f64;
         let _ = write!(
